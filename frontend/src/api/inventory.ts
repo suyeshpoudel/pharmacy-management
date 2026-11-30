@@ -29,6 +29,12 @@ export interface AdjustStockPayload {
   reason?: string;
 }
 
+export interface UpdateBatchPayload {
+  batch_number?: string;
+  expiry_date?: string;
+  price?: string | null;
+}
+
 export interface MovementFilters {
   page?: number;
   branch?: number | '';
@@ -52,6 +58,15 @@ export const inventoryApi = {
   createBatch: async (payload: CreateBatchPayload): Promise<MedicineBatch> => {
     const { data } = await apiClient.post<MedicineBatch>('/inventory/batches/', payload);
     return data;
+  },
+
+  updateBatch: async (id: number, payload: UpdateBatchPayload): Promise<MedicineBatch> => {
+    const { data } = await apiClient.patch<MedicineBatch>(`/inventory/batches/${id}/`, payload);
+    return data;
+  },
+
+  removeBatch: async (id: number): Promise<void> => {
+    await apiClient.delete(`/inventory/batches/${id}/`);
   },
 
   adjustStock: async (batchId: number, payload: AdjustStockPayload): Promise<MedicineBatch> => {
