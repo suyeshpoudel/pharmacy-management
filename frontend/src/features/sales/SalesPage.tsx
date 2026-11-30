@@ -1,5 +1,559 @@
-import { FeaturePlaceholder } from '../../components/common/FeaturePlaceholder';
+import { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  CheckCircle2,
+  Minus,
+  Plus,
+  ReceiptText,
+  Search,
+  ShoppingCart,
+  Trash2,
+} from 'lucide-react';
+import { inventoryApi } from '../../api/inventory';
+import { salesApi } from '../../api/sales';
+import { fetchAllPages } from '../../api/utils';
+import { Badge } from '../../components/ui/Badge';
+import { Button } from '../../components/ui/Button';
+import { Card, CardContent, CardHeader } from '../../components/ui/Card';
+import { FormField } from '../../components/ui/FormField';
+import { Input, Select } from '../../components/ui/Input';
+import { PageHeader } from '../../components/ui/PageHeader';
+import { EmptyState, ErrorState, PageLoader } from '../../components/ui/States';
+import { useToast } from '../../components/ui/Toast';
+import { useAllBranches, useAllMedicines } from '../../hooks/useReferenceData';
+import { extractApiError, formatCurrency, formatDateTime } from '../../lib/format';
+import type { Medicine, SaleInvoice } from '../../types';
+import { useAuth } from '../auth/AuthContext';
+
+interface CartLine {
+  medicineId: number;
+  name: string;
+  sku: string;
+  unitPrice: number;
+  quantity: number;
+  available: number;
+}
+
+interface Availability {
+  quantity: number;
+  price: number;
+  batchCount: number;
+}
 
 export function SalesPage() {
-  return <FeaturePlaceholder title="Sales" />;
+  const { user } = useAuth();
+  const queryClient = useQueryClient();
+  const toast = useToast();
+
+  const branchesQuery = useAllBranches();
+  const medicinesQuery = useAllMedicines();
+
+  const [branchId, setBranchId] = useState<string>(() => {
+    if (!user || user.role === 'SUPER_ADMIN') return '';
+    return user.branches.length > 0 ? String(user.branches[0].id) : '';
+  });
+  const [search, setSearch] = useState('');
+  const [cart, setCart] = useState<CartLine[]>([]);
+  const [discount, setDiscount] = useState('0');
+  const [customerName, setCustomerName] = useState('');
+  const [customerPhone, setCustomerPhone] = useState('');
+  const [successInvoice, setSuccessInvoice] = useState<SaleInvoice | null>(null);
+
+  const batchesQuery = useQuery({
+    queryKey: ['inventory', 'batches', 'pos', branchId],
+    queryFn: () =>
+      fetchAllPages((page) =>
+        inventoryApi.listBatches({
+          page,
+          branch: Number(branchId),
+          exclude_expired: true,
+        })
+      ),
+    enabled: Boolean(branchId),
+  });
+
+  const availability = useMemo(() => {
+    const map = new Map<number, Availability>();
+    for (const batch of batchesQuery.data ?? []) {
+      if (batch.quantity <= 0) continue;
+      const existing = map.get(batch.medicine);
+      const price = Number(batch.effective_price);
+      if (existing) {
+        existing.quantity += batch.quantity;
+        existing.batchCount += 1;
+        existing.price = Math.min(existing.price, price);
+      } else {
+        map.set(batch.medicine, { quantity: batch.quantity, price, batchCount: 1 });
+      }
+    }
+    return map;
+  }, [batchesQuery.data]);
+
+  const results = useMemo(() => {
+    const term = search.trim().toLowerCase();
+    const medicines = (medicinesQuery.data ?? []).filter((medicine) => medicine.is_active);
+    const filtered = term
+      ? medicines.filter(
+          (medicine) =>
+            medicine.name.toLowerCase().includes(term) ||
+            medicine.sku.toLowerCase().includes(term) ||
+            medicine.category.toLowerCase().includes(term)
+        )
+      : medicines;
+    return filtered.slice(0, 60);
+  }, [medicinesQuery.data, search]);
+
+  const subtotal = cart.reduce((sum, line) => sum + line.unitPrice * line.quantity, 0);
+  const discountAmount = Math.max(Number(discount) || 0, 0);
+  const discountInvalid = discountAmount > subtotal;
+  const total = subtotal - discountAmount;
+
+  const saleMutation = useMutation({
+    mutationFn: () =>
+      salesApi.create({
+        branch: Number(branchId),
+        customer_name: customerName.trim(),
+        customer_phone: customerPhone.trim(),
+        discount_amount: discountAmount.toFixed(2),
+        idempotency_key: crypto.randomUUID(),
+        items: cart.map((line) => ({ medicine: line.medicineId, quantity: line.quantity })),
+      }),
+    onSuccess: (invoice) => {
+      toast.success(`Sale completed — ${invoice.invoice_number}`);
+      setSuccessInvoice(invoice);
+      setCart([]);
+      setDiscount('0');
+      setCustomerName('');
+      setCustomerPhone('');
+      setSearch('');
+      void queryClient.invalidateQueries({ queryKey: ['inventory'] });
+      void queryClient.invalidateQueries({ queryKey: ['medicines'] });
+      void queryClient.invalidateQueries({ queryKey: ['sales'] });
+    },
+    onError: (error) => toast.error(extractApiError(error)),
+  });
+
+  const addToCart = (medicine: Medicine) => {
+    const stock = availability.get(medicine.id);
+    if (!stock || stock.quantity <= 0) return;
+
+    setCart((current) => {
+      const existing = current.find((line) => line.medicineId === medicine.id);
+      if (existing) {
+        if (existing.quantity >= stock.quantity) return current;
+        return current.map((line) =>
+          line.medicineId === medicine.id ? { ...line, quantity: line.quantity + 1 } : line
+        );
+      }
+      return [
+        ...current,
+        {
+          medicineId: medicine.id,
+          name: medicine.name,
+          sku: medicine.sku,
+          unitPrice: stock.price,
+          quantity: 1,
+          available: stock.quantity,
+        },
+      ];
+    });
+  };
+
+  const updateQuantity = (medicineId: number, delta: number) => {
+    setCart((current) =>
+      current
+        .map((line) => {
+          if (line.medicineId !== medicineId) return line;
+          const next = line.quantity + delta;
+          if (next < 1) return line;
+          if (next > line.available) return line;
+          return { ...line, quantity: next };
+        })
+        .filter((line) => line.quantity > 0)
+    );
+  };
+
+  const removeLine = (medicineId: number) => {
+    setCart((current) => current.filter((line) => line.medicineId !== medicineId));
+  };
+
+  const handleBranchChange = (value: string) => {
+    setBranchId(value);
+    setCart([]);
+    setSuccessInvoice(null);
+    setDiscount('0');
+  };
+
+  const startNewSale = () => {
+    setSuccessInvoice(null);
+    setSearch('');
+  };
+
+  const canCheckout =
+    Boolean(branchId) &&
+    cart.length > 0 &&
+    !discountInvalid &&
+    !saleMutation.isPending;
+
+  if (successInvoice) {
+    return (
+      <div>
+        <PageHeader
+          title="Sale completed"
+          description="The invoice has been created and stock has been deducted."
+          actions={<Button onClick={startNewSale}>New sale</Button>}
+        />
+        <Card className="mx-auto max-w-2xl">
+          <div className="flex flex-col items-center border-b border-slate-100 px-6 py-8 text-center">
+            <div className="flex h-12 w-12 items-center justify-center rounded-full bg-emerald-50 text-emerald-600">
+              <CheckCircle2 className="h-6 w-6" />
+            </div>
+            <h2 className="mt-3 text-lg font-semibold text-slate-900">Payment recorded</h2>
+            <p className="mt-1 text-sm text-slate-500">
+              Invoice {successInvoice.invoice_number} · {formatDateTime(successInvoice.created_at)}
+            </p>
+          </div>
+          <CardContent className="space-y-4">
+            <div className="grid gap-3 text-sm sm:grid-cols-2">
+              <div>
+                <p className="text-[11px] uppercase tracking-wide text-slate-500">Branch</p>
+                <p className="font-medium text-slate-900">
+                  {successInvoice.branch_name} ({successInvoice.branch_code})
+                </p>
+              </div>
+              <div>
+                <p className="text-[11px] uppercase tracking-wide text-slate-500">Sold by</p>
+                <p className="font-medium text-slate-900">{successInvoice.sold_by_username}</p>
+              </div>
+              <div>
+                <p className="text-[11px] uppercase tracking-wide text-slate-500">Customer</p>
+                <p className="font-medium text-slate-900">{successInvoice.customer_name || 'Walk-in customer'}</p>
+              </div>
+              <div>
+                <p className="text-[11px] uppercase tracking-wide text-slate-500">Phone</p>
+                <p className="font-medium text-slate-900">{successInvoice.customer_phone || '—'}</p>
+              </div>
+            </div>
+
+            <div className="divide-y divide-slate-100 rounded-lg border border-slate-200">
+              {successInvoice.items.map((item) => (
+                <div key={item.id} className="flex items-center justify-between gap-3 px-3 py-2">
+                  <div>
+                    <p className="text-xs font-semibold text-slate-900">{item.medicine_name}</p>
+                    <p className="text-[11px] text-slate-500">
+                      {item.quantity} × {formatCurrency(item.unit_price)} · Batch {item.batch_number}
+                    </p>
+                  </div>
+                  <span className="text-xs font-semibold text-slate-900">{formatCurrency(item.line_total)}</span>
+                </div>
+              ))}
+            </div>
+
+            <div className="space-y-1 border-t border-slate-100 pt-3 text-sm">
+              <div className="flex justify-between text-slate-600">
+                <span>Subtotal</span>
+                <span>{formatCurrency(successInvoice.subtotal)}</span>
+              </div>
+              <div className="flex justify-between text-slate-600">
+                <span>Discount</span>
+                <span>-{formatCurrency(successInvoice.discount_amount)}</span>
+              </div>
+              <div className="flex justify-between text-base font-semibold text-slate-900">
+                <span>Total paid</span>
+                <span>{formatCurrency(successInvoice.total_amount)}</span>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap justify-end gap-2">
+              <Link to={`/invoices/${successInvoice.id}`}>
+                <Button variant="outline" leftIcon={<ReceiptText className="h-4 w-4" />}>
+                  View invoice
+                </Button>
+              </Link>
+              <Button onClick={startNewSale} leftIcon={<Plus className="h-4 w-4" />}>
+                Start new sale
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
+  if (branchesQuery.isLoading || medicinesQuery.isLoading) {
+    return (
+      <div>
+        <PageHeader title="Sales & Billing" description="Create a sale and deduct stock instantly." />
+        <PageLoader />
+      </div>
+    );
+  }
+
+  if (branchesQuery.isError || medicinesQuery.isError) {
+    return (
+      <div>
+        <PageHeader title="Sales & Billing" description="Create a sale and deduct stock instantly." />
+        <Card>
+          <ErrorState
+            message={extractApiError(branchesQuery.error || medicinesQuery.error)}
+            onRetry={() => {
+              void branchesQuery.refetch();
+              void medicinesQuery.refetch();
+            }}
+          />
+        </Card>
+      </div>
+    );
+  }
+
+  return (
+    <div>
+      <PageHeader
+        title="Sales & Billing"
+        description="Search medicines, build a cart, and confirm a transaction-safe sale."
+        actions={
+          <Link to="/invoices">
+            <Button variant="outline" leftIcon={<ReceiptText className="h-4 w-4" />}>
+              View invoices
+            </Button>
+          </Link>
+        }
+      />
+
+      <div className="mb-4 grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+        <div>
+          <label htmlFor="sale-branch" className="mb-1 block text-xs font-medium text-slate-700">
+            Selling branch
+          </label>
+          <Select id="sale-branch" value={branchId} onChange={(event) => handleBranchChange(event.target.value)}>
+            <option value="">Select a branch</option>
+            {(branchesQuery.data ?? []).map((branch) => (
+              <option key={branch.id} value={branch.id}>
+                {branch.name} ({branch.code})
+              </option>
+            ))}
+          </Select>
+        </div>
+        <div className="flex items-end">
+          <div className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-500">
+            Stock availability and prices are loaded per branch. The backend validates and deducts stock
+            at checkout.
+          </div>
+        </div>
+      </div>
+
+      {!branchId ? (
+        <Card>
+          <EmptyState
+            title="Select a branch to begin"
+            description="Choose the branch you are billing for. Only branches assigned to you are available."
+            icon={<ShoppingCart className="h-5 w-5" />}
+          />
+        </Card>
+      ) : (
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_380px]">
+          <Card className="min-w-0">
+            <div className="border-b border-slate-100 px-5 py-4">
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <Input
+                  className="pl-9"
+                  placeholder="Search medicines by name, SKU, or category"
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                />
+              </div>
+            </div>
+
+            {batchesQuery.isLoading ? (
+              <PageLoader />
+            ) : batchesQuery.isError ? (
+              <ErrorState message={extractApiError(batchesQuery.error)} onRetry={() => void batchesQuery.refetch()} />
+            ) : results.length === 0 ? (
+              <EmptyState
+                title="No medicines found"
+                description="Try a different search term or check the medicine catalog."
+                icon={<Search className="h-5 w-5" />}
+              />
+            ) : (
+              <ul className="max-h-[560px] divide-y divide-slate-100 overflow-y-auto">
+                {results.map((medicine) => {
+                  const stock = availability.get(medicine.id);
+                  const available = stock?.quantity ?? 0;
+                  const inCart = cart.find((line) => line.medicineId === medicine.id)?.quantity ?? 0;
+                  const atLimit = inCart >= available;
+                  return (
+                    <li key={medicine.id} className="flex items-center justify-between gap-3 px-5 py-3">
+                      <div className="min-w-0">
+                        <p className="truncate text-xs font-semibold text-slate-900">{medicine.name}</p>
+                        <p className="mt-0.5 truncate text-[11px] text-slate-500">
+                          {medicine.sku} · {medicine.category}
+                        </p>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-3">
+                        <div className="text-right">
+                          <p className="text-xs font-semibold text-slate-900">
+                            {formatCurrency(stock?.price ?? medicine.price)}
+                          </p>
+                          <p
+                            className={
+                              available === 0
+                                ? 'text-[11px] font-medium text-rose-600'
+                                : available <= 10
+                                  ? 'text-[11px] font-medium text-amber-600'
+                                  : 'text-[11px] text-slate-500'
+                            }
+                          >
+                            {available === 0 ? 'Out of stock' : `${available} available`}
+                          </p>
+                        </div>
+                        <Button
+                          size="sm"
+                          variant={atLimit ? 'outline' : 'primary'}
+                          disabled={available === 0 || atLimit}
+                          onClick={() => addToCart(medicine)}
+                          leftIcon={<Plus className="h-3.5 w-3.5" />}
+                        >
+                          {atLimit && available > 0 ? 'Max' : 'Add'}
+                        </Button>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </Card>
+
+          <Card className="h-fit lg:sticky lg:top-20">
+            <CardHeader
+              title="Current sale"
+              description={`${cart.reduce((sum, line) => sum + line.quantity, 0)} item(s) in cart`}
+              actions={<Badge tone="emerald">{formatCurrency(total)}</Badge>}
+            />
+            <CardContent className="space-y-3">
+              {cart.length === 0 ? (
+                <div className="rounded-lg border border-dashed border-slate-300 px-4 py-8 text-center text-xs text-slate-500">
+                  Add medicines from the catalog to start a sale.
+                </div>
+              ) : (
+                <ul className="space-y-2">
+                  {cart.map((line) => (
+                    <li key={line.medicineId} className="rounded-lg border border-slate-200 px-3 py-2">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="truncate text-xs font-semibold text-slate-900">{line.name}</p>
+                          <p className="text-[11px] text-slate-500">
+                            {formatCurrency(line.unitPrice)} each · {line.available} available
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => removeLine(line.medicineId)}
+                          className="rounded p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                          aria-label={`Remove ${line.name}`}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                      <div className="mt-2 flex items-center justify-between">
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => updateQuantity(line.medicineId, -1)}
+                            className="flex h-7 w-7 items-center justify-center rounded-md border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-40"
+                            disabled={line.quantity <= 1}
+                            aria-label="Decrease quantity"
+                          >
+                            <Minus className="h-3.5 w-3.5" />
+                          </button>
+                          <span className="w-8 text-center text-xs font-semibold text-slate-900">
+                            {line.quantity}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => updateQuantity(line.medicineId, 1)}
+                            className="flex h-7 w-7 items-center justify-center rounded-md border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-40"
+                            disabled={line.quantity >= line.available}
+                            aria-label="Increase quantity"
+                          >
+                            <Plus className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                        <span className="text-xs font-semibold text-slate-900">
+                          {formatCurrency(line.unitPrice * line.quantity)}
+                        </span>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+
+              <div className="grid gap-2 sm:grid-cols-2">
+                <FormField label="Customer name" htmlFor="sale-customer">
+                  <Input
+                    id="sale-customer"
+                    placeholder="Optional"
+                    value={customerName}
+                    onChange={(event) => setCustomerName(event.target.value)}
+                  />
+                </FormField>
+                <FormField label="Customer phone" htmlFor="sale-phone">
+                  <Input
+                    id="sale-phone"
+                    placeholder="Optional"
+                    value={customerPhone}
+                    onChange={(event) => setCustomerPhone(event.target.value)}
+                  />
+                </FormField>
+              </div>
+
+              <FormField
+                label="Discount"
+                htmlFor="sale-discount"
+                error={discountInvalid ? 'Discount cannot exceed the subtotal.' : undefined}
+              >
+                <Input
+                  id="sale-discount"
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  value={discount}
+                  onChange={(event) => setDiscount(event.target.value)}
+                />
+              </FormField>
+
+              <div className="space-y-1 border-t border-slate-100 pt-3 text-sm">
+                <div className="flex justify-between text-slate-600">
+                  <span>Subtotal</span>
+                  <span>{formatCurrency(subtotal)}</span>
+                </div>
+                <div className="flex justify-between text-slate-600">
+                  <span>Discount</span>
+                  <span>-{formatCurrency(discountAmount)}</span>
+                </div>
+                <div className="flex justify-between text-base font-semibold text-slate-900">
+                  <span>Total</span>
+                  <span>{formatCurrency(Math.max(total, 0))}</span>
+                </div>
+              </div>
+
+              <Button
+                className="w-full"
+                disabled={!canCheckout}
+                loading={saleMutation.isPending}
+                onClick={() => saleMutation.mutate()}
+                leftIcon={<CheckCircle2 className="h-4 w-4" />}
+              >
+                Confirm sale
+              </Button>
+              <p className="text-center text-[10px] text-slate-400">
+                Stock and totals are validated by the backend at checkout.
+              </p>
+            </CardContent>
+          </Card>
+        </div>
+      )}
+    </div>
+  );
 }
