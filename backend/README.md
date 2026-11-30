@@ -2,6 +2,8 @@
 
 A multi-branch pharmacy management REST API built with Python, Django, Django REST Framework (DRF), and PostgreSQL. It provides role-based access control (Super Admin, Branch Admin, Staff), branch-isolated medicine batch inventory with stock movement auditing, and transaction-safe billing and sales with PostgreSQL row-level locking and idempotency support.
 
+The React frontend lives in [`../frontend`](../frontend) and consumes this API. Both projects are part of the same repository.
+
 ## Technologies Used
 
 - **Python** 3.14
@@ -74,6 +76,7 @@ cp .env.example .env
 | `DB_PORT` | PostgreSQL port | `5432` |
 | `ACCESS_TOKEN_LIFETIME_MINUTES` | JWT access token lifetime | `60` |
 | `REFRESH_TOKEN_LIFETIME_DAYS` | JWT refresh token lifetime | `7` |
+| `CORS_ALLOWED_ORIGINS` | Comma-separated frontend origins allowed by CORS | `http://localhost:5173,http://127.0.0.1:5173` |
 
 ## Database Migration Instructions
 

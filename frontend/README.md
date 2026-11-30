@@ -1,32 +1,81 @@
-# React + TypeScript + Vite
+# PharmacyOS Frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+A clean, role-aware pharmacy management dashboard built with React, TypeScript, Vite, Tailwind CSS, TanStack Query, and Axios. It consumes the Django REST API in [`../backend`](../backend).
 
-Currently, two official plugins are available:
+## Tech Stack
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+- React 19 + TypeScript
+- Vite
+- Tailwind CSS v4
+- React Router
+- TanStack Query
+- Axios
+- React Hook Form + Zod
+- Lucide React icons
+- Recharts
 
-## React Compiler
+## Getting Started
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `tsrs` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```bash
+npm install
+cp .env.example .env
+npm run dev
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+Open `http://127.0.0.1:5173`.
+
+### Environment
+
+| Variable | Description | Default |
+| --- | --- | --- |
+| `VITE_API_BASE_URL` | Base URL of the Django REST API | `http://127.0.0.1:8000/api` |
+
+The Vite dev server also proxies `/api` requests to `http://127.0.0.1:8000` when a relative base URL is used.
+
+## Scripts
+
+```bash
+npm run dev      # Start the Vite dev server
+npm run build    # Type-check and build for production
+npm run lint     # Run oxlint
+npm run preview  # Preview the production build
+```
+
+## Architecture
+
+```
+src/
+├── api/          Axios client and typed API service modules
+├── components/
+│   ├── layout/   App shell, sidebar, topbar, logo
+│   └── ui/       Reusable buttons, inputs, tables, modals, toasts
+├── features/
+│   ├── auth/     Login, auth context, protected routes
+│   ├── dashboard/
+│   ├── branches/
+│   ├── medicines/
+│   ├── inventory/
+│   ├── sales/
+│   ├── invoices/
+│   ├── users/
+│   └── settings/
+├── hooks/        Shared query and debounce hooks
+├── lib/          Formatting, permissions, query client helpers
+├── routes/       Application routes with role guards
+└── types/        Shared API types
+```
+
+## Authentication & Roles
+
+- JWT access and refresh tokens are stored in local storage.
+- Axios automatically attaches the access token and refreshes it on a `401` response.
+- Expired sessions redirect to the login page.
+- Navigation and actions adapt to `SUPER_ADMIN`, `BRANCH_ADMIN`, and `STAFF`.
+- Frontend role checks are for UX only; the backend enforces all permissions.
+
+## API Integration Notes
+
+- All data is loaded from real backend endpoints — no mock data is used.
+- Paginated endpoints are walked page by page for aggregate views such as the dashboard.
+- Stock quantities and invoice totals are always validated by the backend during checkout.
+- The backend does not expose a self-service password change endpoint; this limitation is documented on the Settings page.
