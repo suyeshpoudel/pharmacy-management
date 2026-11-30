@@ -33,9 +33,9 @@ A multi-branch pharmacy management REST API built with Python, Django, Django RE
 
 ## Installation and Setup
 
-1. **Clone the repository** and navigate to the project root:
+1. **Clone the repository** and navigate to the backend directory:
    ```bash
-   cd pharmacy-management
+   cd pharmacy-management/backend
    ```
 
 2. **Create and activate a virtual environment**:
