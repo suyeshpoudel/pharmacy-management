@@ -84,33 +84,42 @@ export function Topbar({ onOpenMobile }: TopbarProps) {
         </button>
 
         {menuOpen ? (
-          <div
-            className="absolute right-0 top-12 w-52 overflow-hidden rounded-xl border border-slate-200 bg-white py-1 shadow-lg"
-            role="menu"
-          >
-            <div className="border-b border-slate-100 px-3 py-2.5">
-              <p className="truncate text-xs font-semibold text-slate-900">{userDisplayName(user)}</p>
-              <p className="truncate text-[11px] text-slate-500">{user?.email}</p>
-            </div>
-            <Link
-              to="/settings"
-              onClick={() => setMenuOpen(false)}
-              className="flex items-center gap-2 px-3 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900"
-              role="menuitem"
-            >
-              <Settings className="h-4 w-4 text-slate-400" />
-              Settings
-            </Link>
+          <>
             <button
               type="button"
-              onClick={handleLogout}
-              className="flex w-full items-center gap-2 px-3 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50"
-              role="menuitem"
+              className="fixed inset-0 z-10 cursor-default"
+              onClick={() => setMenuOpen(false)}
+              aria-label="Close account menu"
+              tabIndex={-1}
+            />
+            <div
+              className="absolute right-0 top-12 z-20 w-52 overflow-hidden rounded-xl border border-slate-200 bg-white py-1 shadow-lg"
+              role="menu"
             >
-              <LogOut className="h-4 w-4" />
-              Log out
-            </button>
-          </div>
+              <div className="border-b border-slate-100 px-3 py-2.5">
+                <p className="truncate text-xs font-semibold text-slate-900">{userDisplayName(user)}</p>
+                <p className="truncate text-[11px] text-slate-500">{user?.email}</p>
+              </div>
+              <Link
+                to="/settings"
+                onClick={() => setMenuOpen(false)}
+                className="flex items-center gap-2 px-3 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+                role="menuitem"
+              >
+                <Settings className="h-4 w-4 text-slate-400" />
+                Settings
+              </Link>
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="flex w-full items-center gap-2 px-3 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50"
+                role="menuitem"
+              >
+                <LogOut className="h-4 w-4" />
+                Log out
+              </button>
+            </div>
+          </>
         ) : null}
       </div>
     </header>

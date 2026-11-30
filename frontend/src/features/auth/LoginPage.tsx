@@ -7,6 +7,7 @@ import { ArrowRight, LockKeyhole, ShieldCheck, UserRound } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { FormField } from '../../components/ui/FormField';
 import { Input } from '../../components/ui/Input';
+import { PageLoader } from '../../components/ui/States';
 import { Logo } from '../../components/layout/Logo';
 import { extractApiError } from '../../lib/format';
 import { useAuth } from './useAuth';
@@ -32,6 +33,14 @@ export function LoginPage() {
     resolver: zodResolver(loginSchema),
     defaultValues: { username: '', password: '' },
   });
+
+  if (status === 'loading') {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-slate-50">
+        <PageLoader />
+      </div>
+    );
+  }
 
   if (status === 'authenticated') {
     return <Navigate to="/" replace />;

@@ -82,7 +82,6 @@ export function SalesPage() {
       if (existing) {
         existing.quantity += batch.quantity;
         existing.batchCount += 1;
-        existing.price = Math.min(existing.price, price);
       } else {
         map.set(batch.medicine, { quantity: batch.quantity, price, batchCount: 1 });
       }
