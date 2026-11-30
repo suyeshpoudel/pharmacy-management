@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { Logo } from './Logo';
-import { useAuth } from '../../features/auth/AuthContext';
+import { useAuth } from '../../features/auth/useAuth';
 import { cn } from '../../lib/cn';
 import { isAdmin, isSuperAdmin, roleLabel, userDisplayName, userInitials } from '../../lib/permissions';
 import type { User } from '../../types';
@@ -119,7 +119,7 @@ export function Sidebar({ collapsed, mobileOpen, onCloseMobile, onToggleCollapse
                         isActive ? 'text-emerald-600' : 'text-slate-400 group-hover:text-slate-600'
                       )}
                     />
-                    {!collapsed ? <span>{item.label}</span> : null}
+                    <span className={cn(collapsed && 'lg:hidden')}>{item.label}</span>
                   </>
                 )}
               </NavLink>
@@ -137,14 +137,12 @@ export function Sidebar({ collapsed, mobileOpen, onCloseMobile, onToggleCollapse
             <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-xs font-semibold text-emerald-700">
               {userInitials(user)}
             </div>
-            {!collapsed ? (
-              <div className="min-w-0 flex-1">
+            <div className={cn('min-w-0 flex-1', collapsed && 'lg:hidden')}>
                 <p className="truncate text-xs font-semibold text-slate-900">{userDisplayName(user)}</p>
                 <p className="truncate text-[11px] text-slate-500">
                   {user ? roleLabel(user.role) : ''}
                 </p>
-              </div>
-            ) : null}
+            </div>
           </div>
           <button
             type="button"
@@ -156,7 +154,7 @@ export function Sidebar({ collapsed, mobileOpen, onCloseMobile, onToggleCollapse
             title={collapsed ? 'Log out' : undefined}
           >
             <LogOut className="h-[18px] w-[18px] shrink-0" />
-            {!collapsed ? <span>Log out</span> : null}
+            <span className={cn(collapsed && 'lg:hidden')}>Log out</span>
           </button>
         </div>
 

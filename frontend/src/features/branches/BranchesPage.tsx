@@ -12,7 +12,7 @@ import { Input } from '../../components/ui/Input';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { Pagination } from '../../components/ui/Pagination';
 import { EmptyState, ErrorState, TableSkeleton } from '../../components/ui/States';
-import { useToast } from '../../components/ui/Toast';
+import { useToast } from '../../components/ui/useToast';
 import { useDebounce } from '../../hooks/useDebounce';
 import { extractApiError, formatDate } from '../../lib/format';
 import type { Branch } from '../../types';

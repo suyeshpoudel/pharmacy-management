@@ -1,44 +1,75 @@
+import { Suspense, lazy } from 'react';
 import { Route, Routes } from 'react-router-dom';
 import { AppLayout } from '../components/layout/AppLayout';
+import { PageLoader } from '../components/ui/States';
 import { LoginPage } from '../features/auth/LoginPage';
 import { RequireAuth, RequireRole } from '../features/auth/ProtectedRoute';
-import { BranchesPage } from '../features/branches/BranchesPage';
-import { OverviewPage } from '../features/dashboard/OverviewPage';
-import { InventoryPage } from '../features/inventory/InventoryPage';
-import { InvoiceDetailPage } from '../features/invoices/InvoiceDetailPage';
-import { InvoicesPage } from '../features/invoices/InvoicesPage';
-import { MedicinesPage } from '../features/medicines/MedicinesPage';
 import { NotFoundPage } from '../features/NotFoundPage';
-import { SalesPage } from '../features/sales/SalesPage';
-import { SettingsPage } from '../features/settings/SettingsPage';
-import { UsersPage } from '../features/users/UsersPage';
+
+const OverviewPage = lazy(() =>
+  import('../features/dashboard/OverviewPage').then((module) => ({ default: module.OverviewPage }))
+);
+const BranchesPage = lazy(() =>
+  import('../features/branches/BranchesPage').then((module) => ({ default: module.BranchesPage }))
+);
+const MedicinesPage = lazy(() =>
+  import('../features/medicines/MedicinesPage').then((module) => ({ default: module.MedicinesPage }))
+);
+const InventoryPage = lazy(() =>
+  import('../features/inventory/InventoryPage').then((module) => ({ default: module.InventoryPage }))
+);
+const SalesPage = lazy(() =>
+  import('../features/sales/SalesPage').then((module) => ({ default: module.SalesPage }))
+);
+const InvoicesPage = lazy(() =>
+  import('../features/invoices/InvoicesPage').then((module) => ({ default: module.InvoicesPage }))
+);
+const InvoiceDetailPage = lazy(() =>
+  import('../features/invoices/InvoiceDetailPage').then((module) => ({ default: module.InvoiceDetailPage }))
+);
+const UsersPage = lazy(() =>
+  import('../features/users/UsersPage').then((module) => ({ default: module.UsersPage }))
+);
+const SettingsPage = lazy(() =>
+  import('../features/settings/SettingsPage').then((module) => ({ default: module.SettingsPage }))
+);
+
+function RouteFallback() {
+  return (
+    <div className="px-4 py-10">
+      <PageLoader />
+    </div>
+  );
+}
 
 export function AppRoutes() {
   return (
-    <Routes>
-      <Route path="/login" element={<LoginPage />} />
+    <Suspense fallback={<RouteFallback />}>
+      <Routes>
+        <Route path="/login" element={<LoginPage />} />
 
-      <Route element={<RequireAuth />}>
-        <Route element={<AppLayout />}>
-          <Route index element={<OverviewPage />} />
-          <Route path="medicines" element={<MedicinesPage />} />
-          <Route path="inventory" element={<InventoryPage />} />
-          <Route path="sales" element={<SalesPage />} />
-          <Route path="invoices" element={<InvoicesPage />} />
-          <Route path="invoices/:id" element={<InvoiceDetailPage />} />
-          <Route path="settings" element={<SettingsPage />} />
+        <Route element={<RequireAuth />}>
+          <Route element={<AppLayout />}>
+            <Route index element={<OverviewPage />} />
+            <Route path="medicines" element={<MedicinesPage />} />
+            <Route path="inventory" element={<InventoryPage />} />
+            <Route path="sales" element={<SalesPage />} />
+            <Route path="invoices" element={<InvoicesPage />} />
+            <Route path="invoices/:id" element={<InvoiceDetailPage />} />
+            <Route path="settings" element={<SettingsPage />} />
 
-          <Route element={<RequireRole roles={['SUPER_ADMIN']} />}>
-            <Route path="branches" element={<BranchesPage />} />
+            <Route element={<RequireRole roles={['SUPER_ADMIN']} />}>
+              <Route path="branches" element={<BranchesPage />} />
+            </Route>
+
+            <Route element={<RequireRole roles={['SUPER_ADMIN', 'BRANCH_ADMIN']} />}>
+              <Route path="users" element={<UsersPage />} />
+            </Route>
+
+            <Route path="*" element={<NotFoundPage />} />
           </Route>
-
-          <Route element={<RequireRole roles={['SUPER_ADMIN', 'BRANCH_ADMIN']} />}>
-            <Route path="users" element={<UsersPage />} />
-          </Route>
-
-          <Route path="*" element={<NotFoundPage />} />
         </Route>
-      </Route>
-    </Routes>
+      </Routes>
+    </Suspense>
   );
 }

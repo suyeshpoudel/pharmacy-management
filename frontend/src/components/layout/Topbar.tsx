@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ChevronDown, Menu, Settings, LogOut } from 'lucide-react';
-import { useAuth } from '../../features/auth/AuthContext';
+import { useAuth } from '../../features/auth/useAuth';
 import { cn } from '../../lib/cn';
 import { roleLabel, userDisplayName, userInitials } from '../../lib/permissions';
 

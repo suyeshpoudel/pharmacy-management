@@ -7,12 +7,12 @@ import { Button } from '../../components/ui/Button';
 import { FormField } from '../../components/ui/FormField';
 import { Input, Select } from '../../components/ui/Input';
 import { Modal } from '../../components/ui/Modal';
-import { useToast } from '../../components/ui/Toast';
+import { useToast } from '../../components/ui/useToast';
 import { useAllBranches } from '../../hooks/useReferenceData';
 import { extractApiError } from '../../lib/format';
 import { isSuperAdmin, roleLabel } from '../../lib/permissions';
 import type { User, UserRole } from '../../types';
-import { useAuth } from '../auth/AuthContext';
+import { useAuth } from '../auth/useAuth';
 
 const userSchema = z
   .object({

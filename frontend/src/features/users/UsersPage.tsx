@@ -11,12 +11,12 @@ import { Input, Select } from '../../components/ui/Input';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { Pagination } from '../../components/ui/Pagination';
 import { EmptyState, ErrorState, TableSkeleton } from '../../components/ui/States';
-import { useToast } from '../../components/ui/Toast';
+import { useToast } from '../../components/ui/useToast';
 import { useDebounce } from '../../hooks/useDebounce';
 import { extractApiError, formatDate } from '../../lib/format';
 import { isSuperAdmin, roleLabel } from '../../lib/permissions';
 import type { User, UserRole } from '../../types';
-import { useAuth } from '../auth/AuthContext';
+import { useAuth } from '../auth/useAuth';
 import { UserFormModal } from './UserFormModal';
 
 const PAGE_SIZE = 10;

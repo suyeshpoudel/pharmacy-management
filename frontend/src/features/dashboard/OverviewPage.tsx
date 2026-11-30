@@ -29,10 +29,11 @@ import { PageHeader } from '../../components/ui/PageHeader';
 import { StatCard } from '../../components/ui/StatCard';
 import { EmptyState, ErrorState, PageLoader } from '../../components/ui/States';
 import { daysUntil, extractApiError, formatCurrency, formatDate, formatDateTime } from '../../lib/format';
-import { useAuth } from '../auth/AuthContext';
+import { useAuth } from '../auth/useAuth';
 
 const LOW_STOCK_THRESHOLD = 10;
 const EXPIRY_WINDOW_DAYS = 90;
+const EMPTY_ROWS: never[] = [];
 
 function localDateKey(value: string | Date): string {
   return new Date(value).toLocaleDateString('en-CA');
@@ -59,11 +60,12 @@ export function OverviewPage() {
   const isLoading = medicinesQuery.isLoading || batchesQuery.isLoading || salesQuery.isLoading;
   const error = medicinesQuery.error || batchesQuery.error || salesQuery.error;
 
-  const medicines = medicinesQuery.data ?? [];
-  const batches = batchesQuery.data ?? [];
-  const sales = salesQuery.data ?? [];
+  const medicines = medicinesQuery.data ?? EMPTY_ROWS;
+  const batches = batchesQuery.data ?? EMPTY_ROWS;
+  const sales = salesQuery.data ?? EMPTY_ROWS;
 
   const stats = useMemo(() => {
+    // oxlint-disable-next-line react/purity -- snapshotting "today" is intentional for dashboard grouping
     const todayKey = localDateKey(new Date());
     const totalStock = batches.reduce((sum, batch) => sum + batch.quantity, 0);
     const lowStock = batches
@@ -191,12 +193,6 @@ export function OverviewPage() {
           <CardContent className="h-72">
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={stats.chart} margin={{ top: 10, right: 8, left: -18, bottom: 0 }}>
-                <defs>
-                  <linearGradient id="salesFill" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#059669" stopOpacity={0.25} />
-                    <stop offset="100%" stopColor="#059669" stopOpacity={0.02} />
-                  </linearGradient>
-                </defs>
                 <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
                 <XAxis dataKey="label" tickLine={false} axisLine={false} tick={{ fontSize: 11, fill: '#64748b' }} />
                 <YAxis tickLine={false} axisLine={false} tick={{ fontSize: 11, fill: '#64748b' }} />
@@ -213,7 +209,8 @@ export function OverviewPage() {
                   dataKey="total"
                   stroke="#059669"
                   strokeWidth={2}
-                  fill="url(#salesFill)"
+                  fill="#059669"
+                  fillOpacity={0.12}
                 />
               </AreaChart>
             </ResponsiveContainer>

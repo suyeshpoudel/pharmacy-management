@@ -6,7 +6,7 @@ import { Card, CardContent, CardHeader } from '../../components/ui/Card';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { formatDate } from '../../lib/format';
 import { isAdmin, isSuperAdmin, roleLabel, userDisplayName, userInitials } from '../../lib/permissions';
-import { useAuth } from '../auth/AuthContext';
+import { useAuth } from '../auth/useAuth';
 
 const roleCapabilities = {
   SUPER_ADMIN: [

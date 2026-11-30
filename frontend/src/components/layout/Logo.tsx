@@ -13,16 +13,14 @@ export function Logo({ compact = false, light = false, className }: LogoProps) {
       <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-emerald-600 text-white shadow-sm">
         <Pill className="h-5 w-5" />
       </div>
-      {!compact ? (
-        <div className="leading-tight">
+      <div className={cn('leading-tight', compact && 'lg:hidden')}>
           <p className={cn('text-sm font-semibold tracking-tight', light ? 'text-white' : 'text-slate-900')}>
             PharmacyOS
           </p>
           <p className={cn('text-[11px]', light ? 'text-emerald-200' : 'text-slate-500')}>
             Pharmacy management
           </p>
-        </div>
-      ) : null}
+      </div>
     </div>
   );
 }

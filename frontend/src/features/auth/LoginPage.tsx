@@ -9,7 +9,7 @@ import { FormField } from '../../components/ui/FormField';
 import { Input } from '../../components/ui/Input';
 import { Logo } from '../../components/layout/Logo';
 import { extractApiError } from '../../lib/format';
-import { useAuth } from './AuthContext';
+import { useAuth } from './useAuth';
 
 const loginSchema = z.object({
   username: z.string().trim().min(1, 'Username is required.'),

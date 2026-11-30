@@ -1,7 +1,7 @@
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { PageLoader } from '../../components/ui/States';
 import type { UserRole } from '../../types';
-import { useAuth } from './AuthContext';
+import { useAuth } from './useAuth';
 
 export function RequireAuth() {
   const { status } = useAuth();

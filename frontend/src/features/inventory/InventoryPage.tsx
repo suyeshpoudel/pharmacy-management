@@ -18,12 +18,12 @@ import { Select } from '../../components/ui/Input';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { Pagination } from '../../components/ui/Pagination';
 import { EmptyState, ErrorState, TableSkeleton } from '../../components/ui/States';
-import { useToast } from '../../components/ui/Toast';
+import { useToast } from '../../components/ui/useToast';
 import { useAllBranches, useAllMedicines } from '../../hooks/useReferenceData';
 import { daysUntil, extractApiError, formatCurrency, formatDate, formatDateTime } from '../../lib/format';
 import { canManageInventory } from '../../lib/permissions';
 import type { MedicineBatch, MovementType } from '../../types';
-import { useAuth } from '../auth/AuthContext';
+import { useAuth } from '../auth/useAuth';
 import { AdjustStockModal } from './AdjustStockModal';
 import { BatchFormModal } from './BatchFormModal';
 
