@@ -1,9 +1,25 @@
 @import "tailwindcss";
 
 @layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+
   body {
     @apply bg-slate-50 text-slate-900 antialiased;
-    font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+      "Helvetica Neue", Arial, sans-serif;
+  }
+
+  ::selection {
+    @apply bg-emerald-100 text-emerald-900;
+  }
+
+  button,
+  input,
+  select,
+  textarea {
+    font: inherit;
   }
 }
 
@@ -11,7 +27,17 @@
   .no-print {
     display: none !important;
   }
+
   body {
     background: white !important;
+  }
+
+  main {
+    padding: 0 !important;
+  }
+
+  .print-area {
+    border: 0 !important;
+    box-shadow: none !important;
   }
 }
