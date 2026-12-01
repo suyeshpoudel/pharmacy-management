@@ -4,8 +4,6 @@ from django.utils import timezone
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
-from branches.models import Branch
-
 from .models import Medicine, MedicineBatch, StockMovement
 from .services import create_batch_with_stock
 
@@ -140,19 +138,42 @@ class StockAdjustmentSerializer(serializers.Serializer):
 
     ALLOWED_TYPES = (
         StockMovement.MovementType.RESTOCK,
+        StockMovement.MovementType.PURCHASE,
         StockMovement.MovementType.ADJUSTMENT_IN,
         StockMovement.MovementType.ADJUSTMENT_OUT,
         StockMovement.MovementType.RETURN,
+        StockMovement.MovementType.DAMAGED,
+        StockMovement.MovementType.EXPIRED,
+    )
+    OUTFLOW_TYPES = (
+        StockMovement.MovementType.ADJUSTMENT_OUT,
+        StockMovement.MovementType.DAMAGED,
+        StockMovement.MovementType.EXPIRED,
+    )
+    REASON_REQUIRED_TYPES = (
+        StockMovement.MovementType.DAMAGED,
+        StockMovement.MovementType.EXPIRED,
     )
 
     movement_type = serializers.ChoiceField(choices=ALLOWED_TYPES)
     quantity = serializers.IntegerField(min_value=1)
     reason = serializers.CharField(max_length=255, required=False, allow_blank=True, default='')
 
+    def validate(self, attrs):
+        movement_type = attrs['movement_type']
+        if (
+            movement_type in self.REASON_REQUIRED_TYPES
+            and not attrs.get('reason', '').strip()
+        ):
+            raise serializers.ValidationError(
+                {'reason': 'A reason is required for damaged or expired stock.'}
+            )
+        return attrs
+
     def get_signed_quantity_change(self) -> int:
         qty = self.validated_data['quantity']
         movement_type = self.validated_data['movement_type']
-        if movement_type == StockMovement.MovementType.ADJUSTMENT_OUT:
+        if movement_type in self.OUTFLOW_TYPES:
             return -qty
         return qty
 
@@ -183,6 +204,7 @@ class StockMovementSerializer(serializers.ModelSerializer):
             'previous_quantity',
             'new_quantity',
             'reason',
+            'reference_type',
             'reference_id',
             'performed_by',
             'performed_by_username',

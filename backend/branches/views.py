@@ -1,7 +1,10 @@
+from django.db.models.deletion import ProtectedError
 from drf_spectacular.utils import extend_schema, extend_schema_view
 from rest_framework import viewsets
+from rest_framework.exceptions import ValidationError
 
 from accounts.permissions import HasBranchAccess, IsSuperAdminOrReadOnly
+from audit.mixins import AuditLogMixin
 
 from .models import Branch
 from .serializers import BranchSerializer
@@ -15,7 +18,7 @@ from .serializers import BranchSerializer
     partial_update=extend_schema(tags=['Branches'], summary='Partially update a pharmacy branch (Super Admin)'),
     destroy=extend_schema(tags=['Branches'], summary='Delete a pharmacy branch (Super Admin)'),
 )
-class BranchViewSet(viewsets.ModelViewSet):
+class BranchViewSet(AuditLogMixin, viewsets.ModelViewSet):
     """Manage pharmacy branches. Super Admin manages all; others see assigned branches."""
 
     serializer_class = BranchSerializer
@@ -29,3 +32,11 @@ class BranchViewSet(viewsets.ModelViewSet):
         if user.is_super_admin:
             return Branch.objects.all()
         return user.branches.all()
+
+    def perform_destroy(self, instance):
+        try:
+            super().perform_destroy(instance)
+        except ProtectedError:
+            raise ValidationError(
+                {'detail': 'Cannot delete branch with existing inventory or sales history.'}
+            )

@@ -1,4 +1,14 @@
+import logging
+
+from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.contrib.auth.password_validation import validate_password
+from django.contrib.auth.tokens import default_token_generator
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django.core.mail import send_mail
+from django.db import transaction
+from django.utils.encoding import force_bytes, force_str
+from django.utils.http import urlsafe_base64_decode, urlsafe_base64_encode
 from drf_spectacular.utils import extend_schema, extend_schema_view
 from rest_framework import generics, permissions, status, viewsets
 from rest_framework.decorators import action
@@ -9,16 +19,24 @@ from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 
+from audit.mixins import AuditLogMixin
+from audit.models import AuditLog
+from audit.services import model_snapshot, record_audit
+
 from .permissions import IsAdminRole
 from .serializers import (
     AssignBranchesSerializer,
     CustomTokenObtainPairSerializer,
     LogoutSerializer,
+    PasswordResetConfirmSerializer,
+    PasswordResetRequestSerializer,
     UserCreateUpdateSerializer,
     UserSerializer,
 )
+from .throttles import LoginRateThrottle, PasswordResetRateThrottle
 
 User = get_user_model()
+logger = logging.getLogger(__name__)
 
 
 @extend_schema(tags=['Authentication'], summary='Obtain JWT access and refresh tokens')
@@ -27,6 +45,7 @@ class LoginView(TokenObtainPairView):
 
     permission_classes = [permissions.AllowAny]
     serializer_class = CustomTokenObtainPairSerializer
+    throttle_classes = [LoginRateThrottle]
 
 
 @extend_schema(tags=['Authentication'], summary='Refresh JWT access token')
@@ -61,6 +80,118 @@ class LogoutView(APIView):
         return Response(status=status.HTTP_205_RESET_CONTENT)
 
 
+@extend_schema(
+    tags=['Authentication'],
+    summary='Request a password reset email',
+    request=PasswordResetRequestSerializer,
+    responses={200: None},
+)
+class PasswordResetRequestView(APIView):
+    """Send a reset token if the email exists. The response never reveals existence."""
+
+    permission_classes = [permissions.AllowAny]
+    throttle_classes = [PasswordResetRateThrottle]
+
+    def post(self, request):
+        serializer = PasswordResetRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        email = serializer.validated_data['email']
+
+        user = User.objects.filter(email__iexact=email, is_active=True).first()
+        if user is not None:
+            uid = urlsafe_base64_encode(force_bytes(user.pk))
+            token = default_token_generator.make_token(user)
+            send_mail(
+                subject='PharmacyOS password reset',
+                message=(
+                    'Use the following details to reset your password.\n\n'
+                    f'uid: {uid}\ntoken: {token}\n\n'
+                    'If you did not request this, ignore this email.'
+                ),
+                from_email=settings.DEFAULT_FROM_EMAIL,
+                recipient_list=[user.email],
+                fail_silently=True,
+            )
+            try:
+                with transaction.atomic():
+                    record_audit(
+                        actor=user,
+                        action=AuditLog.Action.PASSWORD_RESET_REQUEST,
+                        instance=user,
+                        after={'password_reset_requested': True},
+                        request=request,
+                    )
+            except Exception:  # pragma: no cover - auditing must not leak existence
+                logger.exception('Failed to write password reset audit event')
+
+        return Response(
+            {
+                'detail': (
+                    'If an account with that email exists, password reset '
+                    'instructions have been sent.'
+                )
+            },
+            status=status.HTTP_200_OK,
+        )
+
+
+@extend_schema(
+    tags=['Authentication'],
+    summary='Confirm a password reset',
+    request=PasswordResetConfirmSerializer,
+    responses={200: None},
+)
+class PasswordResetConfirmView(APIView):
+    """Validate a reset token and set a new password."""
+
+    permission_classes = [permissions.AllowAny]
+
+    def post(self, request):
+        serializer = PasswordResetConfirmSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        try:
+            user_id = force_str(urlsafe_base64_decode(serializer.validated_data['uid']))
+            user = User.objects.get(pk=user_id, is_active=True)
+        except (TypeError, ValueError, OverflowError, User.DoesNotExist):
+            return Response(
+                {'detail': 'Invalid or expired reset token.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if not default_token_generator.check_token(
+            user, serializer.validated_data['token']
+        ):
+            return Response(
+                {'detail': 'Invalid or expired reset token.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        new_password = serializer.validated_data['new_password']
+        try:
+            validate_password(new_password, user=user)
+        except DjangoValidationError as exc:
+            return Response(
+                {'new_password': list(exc.messages)},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        with transaction.atomic():
+            user.set_password(new_password)
+            user.save(update_fields=['password'])
+            record_audit(
+                actor=user,
+                action=AuditLog.Action.PASSWORD_RESET_CONFIRM,
+                instance=user,
+                after={'password_changed': True},
+                request=request,
+            )
+        return Response(
+            {'detail': 'Password has been reset successfully.'},
+            status=status.HTTP_200_OK,
+        )
+
+
 @extend_schema(tags=['Authentication'], summary='Get current authenticated user profile')
 class MeView(generics.RetrieveAPIView):
     """Return the authenticated user's profile, role, and assigned branches."""
@@ -80,11 +211,15 @@ class MeView(generics.RetrieveAPIView):
     partial_update=extend_schema(tags=['Users'], summary='Partially update a user'),
     destroy=extend_schema(tags=['Users'], summary='Delete a user'),
 )
-class UserViewSet(viewsets.ModelViewSet):
+class UserViewSet(AuditLogMixin, viewsets.ModelViewSet):
     """Manage users and their branch assignments."""
 
     permission_classes = [IsAdminRole]
     queryset = User.objects.all()
+
+    @staticmethod
+    def audit_branch_resolver(instance):
+        return instance.branches.order_by('id').first()
 
     def get_queryset(self):
         if getattr(self, 'swagger_fake_view', False):
@@ -125,5 +260,18 @@ class UserViewSet(viewsets.ModelViewSet):
             context={'request': request},
         )
         serializer.is_valid(raise_exception=True)
-        target_user.branches.set(serializer.validated_data['branch_ids'])
+        before = model_snapshot(target_user)
+        with transaction.atomic():
+            target_user.branches.set(serializer.validated_data['branch_ids'])
+            target_user.refresh_from_db()
+            record_audit(
+                actor=request.user,
+                action=AuditLog.Action.UPDATE,
+                instance=target_user,
+                branch=self.resolve_audit_branch(target_user),
+                before=before,
+                after=model_snapshot(target_user),
+                reason='Branch assignment updated',
+                request=request,
+            )
         return Response(UserSerializer(target_user).data, status=status.HTTP_200_OK)

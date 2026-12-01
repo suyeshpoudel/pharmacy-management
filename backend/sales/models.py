@@ -35,9 +35,9 @@ class SaleInvoice(models.Model):
         ordering = ['-created_at', '-id']
         constraints = [
             models.UniqueConstraint(
-                fields=['branch', 'idempotency_key'],
+                fields=['sold_by', 'branch', 'idempotency_key'],
                 condition=Q(idempotency_key__isnull=False),
-                name='unique_branch_idempotency_key',
+                name='unique_sold_by_branch_idempotency_key',
             ),
             models.CheckConstraint(
                 condition=Q(subtotal__gte=0),
@@ -102,3 +102,63 @@ class SaleItem(models.Model):
 
     def __str__(self) -> str:
         return f'{self.invoice.invoice_number} - {self.medicine.name} x{self.quantity}'
+
+
+class IdempotencyRecord(models.Model):
+    """Tracks the lifecycle and result of an idempotent billing request.
+
+    The record is reserved (IN_PROGRESS) in its own committed transaction before
+    the invoice transaction starts, so concurrent retries can see that work is
+    already happening. It is marked COMPLETED inside the invoice transaction or
+    FAILED in a separate transaction after a rollback.
+    """
+
+    class Status(models.TextChoices):
+        IN_PROGRESS = 'IN_PROGRESS', 'In Progress'
+        COMPLETED = 'COMPLETED', 'Completed'
+        FAILED = 'FAILED', 'Failed'
+
+    key = models.CharField(max_length=128)
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name='idempotency_records',
+    )
+    branch = models.ForeignKey(
+        'branches.Branch',
+        on_delete=models.PROTECT,
+        related_name='idempotency_records',
+    )
+    operation = models.CharField(max_length=64, default='sale.create')
+    request_hash = models.CharField(max_length=64)
+    status = models.CharField(
+        max_length=16,
+        choices=Status.choices,
+        default=Status.IN_PROGRESS,
+    )
+    response_status = models.PositiveSmallIntegerField(null=True, blank=True)
+    invoice = models.ForeignKey(
+        SaleInvoice,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name='idempotency_records',
+    )
+    error_detail = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-created_at', '-id']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['user', 'branch', 'operation', 'key'],
+                name='unique_idempotency_scope',
+            ),
+        ]
+        indexes = [
+            models.Index(fields=['status', 'updated_at']),
+        ]
+
+    def __str__(self) -> str:
+        return f'{self.operation}:{self.key} ({self.status})'

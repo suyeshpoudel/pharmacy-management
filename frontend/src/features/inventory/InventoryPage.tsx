@@ -33,10 +33,13 @@ const EXPIRY_WINDOW_DAYS = 90;
 
 const movementLabels: Record<MovementType, string> = {
   RESTOCK: 'Restock',
+  PURCHASE: 'Purchase',
   ADJUSTMENT_IN: 'Adjustment in',
   ADJUSTMENT_OUT: 'Adjustment out',
   SALE: 'Sale',
   RETURN: 'Return',
+  DAMAGED: 'Damaged',
+  EXPIRED: 'Expired',
 };
 
 function movementTone(type: MovementType): 'emerald' | 'sky' | 'amber' | 'rose' | 'violet' | 'neutral' {
@@ -44,9 +47,13 @@ function movementTone(type: MovementType): 'emerald' | 'sky' | 'amber' | 'rose' 
     case 'RESTOCK':
     case 'RETURN':
       return 'emerald';
+    case 'PURCHASE':
+      return 'sky';
     case 'ADJUSTMENT_IN':
       return 'sky';
     case 'ADJUSTMENT_OUT':
+    case 'DAMAGED':
+    case 'EXPIRED':
       return 'amber';
     case 'SALE':
       return 'violet';

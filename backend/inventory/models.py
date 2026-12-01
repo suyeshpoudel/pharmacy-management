@@ -2,6 +2,19 @@ from django.conf import settings
 from django.db import models
 from django.db.models import Q
 
+STOCK_MOVEMENT_OUTFLOW_TYPES = (
+    'SALE',
+    'ADJUSTMENT_OUT',
+    'DAMAGED',
+    'EXPIRED',
+)
+STOCK_MOVEMENT_INFLOW_TYPES = (
+    'RESTOCK',
+    'PURCHASE',
+    'ADJUSTMENT_IN',
+    'RETURN',
+)
+
 
 class Medicine(models.Model):
     """Catalog definition for a medicine."""
@@ -86,10 +99,20 @@ class StockMovement(models.Model):
 
     class MovementType(models.TextChoices):
         RESTOCK = 'RESTOCK', 'Restock'
+        PURCHASE = 'PURCHASE', 'Purchase'
         ADJUSTMENT_IN = 'ADJUSTMENT_IN', 'Adjustment In'
         ADJUSTMENT_OUT = 'ADJUSTMENT_OUT', 'Adjustment Out'
         SALE = 'SALE', 'Sale'
         RETURN = 'RETURN', 'Return'
+        DAMAGED = 'DAMAGED', 'Damaged'
+        EXPIRED = 'EXPIRED', 'Expired'
+
+    class ReferenceType(models.TextChoices):
+        INVOICE = 'INVOICE', 'Sales Invoice'
+        PURCHASE = 'PURCHASE', 'Purchase'
+        ADJUSTMENT = 'ADJUSTMENT', 'Adjustment'
+        RETURN = 'RETURN', 'Return'
+        NONE = 'NONE', 'None'
 
     branch = models.ForeignKey(
         'branches.Branch',
@@ -114,6 +137,11 @@ class StockMovement(models.Model):
     previous_quantity = models.PositiveIntegerField()
     new_quantity = models.PositiveIntegerField()
     reason = models.CharField(max_length=255, blank=True)
+    reference_type = models.CharField(
+        max_length=20,
+        choices=ReferenceType.choices,
+        default=ReferenceType.NONE,
+    )
     reference_id = models.CharField(max_length=64, blank=True)
     performed_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -129,7 +157,38 @@ class StockMovement(models.Model):
                 condition=Q(previous_quantity__gte=0) & Q(new_quantity__gte=0),
                 name='stock_movement_quantities_non_negative',
             ),
+            models.CheckConstraint(
+                condition=Q(
+                    quantity_change=models.F('new_quantity')
+                    - models.F('previous_quantity')
+                ),
+                name='stock_movement_change_matches_quantities',
+            ),
+            models.CheckConstraint(
+                condition=(
+                    ~Q(movement_type__in=STOCK_MOVEMENT_OUTFLOW_TYPES)
+                    | Q(quantity_change__lt=0)
+                ),
+                name='stock_movement_outflow_negative',
+            ),
+            models.CheckConstraint(
+                condition=(
+                    ~Q(movement_type__in=STOCK_MOVEMENT_INFLOW_TYPES)
+                    | Q(quantity_change__gt=0)
+                ),
+                name='stock_movement_inflow_positive',
+            ),
         ]
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            raise ValueError(
+                'Stock movements are immutable; create a compensating movement instead.'
+            )
+        return super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValueError('Stock movements are immutable and cannot be deleted.')
 
     def __str__(self) -> str:
         return (

@@ -1,130 +1,293 @@
 # Mini Pharmacy Management Backend
 
-A multi-branch pharmacy management REST API built with Python, Django, Django REST Framework (DRF), and PostgreSQL. It provides role-based access control (Super Admin, Branch Admin, Staff), branch-isolated medicine batch inventory with stock movement auditing, and transaction-safe billing and sales with PostgreSQL row-level locking and idempotency support.
+A multi-branch pharmacy management REST API built with Python, Django, Django REST Framework (DRF), PostgreSQL, and Redis-backed throttling. It provides role-based access control (Super Admin, Branch Admin, Staff), branch-isolated batch inventory, atomic billing, idempotent sales, an immutable stock ledger, and an audit trail.
 
-The React frontend lives in [`../frontend`](../frontend) and consumes this API. Both projects are part of the same repository.
+The React frontend lives in [`../frontend`](../frontend) and consumes this API.
 
 ## Technologies Used
 
 - **Python** 3.14
 - **Django** 5.2 LTS
 - **Django REST Framework (DRF)** 3.18
-- **SimpleJWT** (`djangorestframework-simplejwt`) for JWT authentication & token blacklisting
-- **PostgreSQL** (`psycopg` 3) with `SELECT ... FOR UPDATE`, `CheckConstraint`, and `UniqueConstraint`
-- **drf-spectacular** for OpenAPI 3.0 schema, Swagger UI, and ReDoc
+- **SimpleJWT** for JWT authentication and refresh-token blacklisting
+- **PostgreSQL** (`psycopg` 3) with `SELECT ... FOR UPDATE`, `CheckConstraint`, `UniqueConstraint`, and an immutability trigger
+- **Redis** (optional but recommended) for shared DRF throttle counters
+- **drf-spectacular** for OpenAPI 3.0, Swagger UI, and ReDoc
+- **pytest / pytest-django** plus Django's built-in test runner
 
-## Key Features
+## Application Architecture
 
-- **User Authentication & RBAC (`accounts`)**:
-  - JWT login, refresh, logout (token blacklisting), and current-user profile (`/api/auth/me/`).
-  - Three roles: `SUPER_ADMIN`, `BRANCH_ADMIN`, and `STAFF`.
-  - Branch assignment and strict role/branch enforcement.
-- **Pharmacy Branch Management (`branches`)**:
-  - Create and manage multiple pharmacy branches (`SUPER_ADMIN` only).
-  - Branch-level data isolation so `BRANCH_ADMIN` and `STAFF` only access their assigned branches.
-- **Medicine & Batch Inventory Management (`inventory`)**:
-  - Medicine catalog CRUD (`name`, `sku`, `category`, `price`, etc.).
-  - Branch-specific `MedicineBatch` tracking (`batch_number`, `expiry_date`, `quantity`, optional batch `price`).
-  - Immutable `StockMovement` audit ledger (`RESTOCK`, `ADJUSTMENT_IN`, `ADJUSTMENT_OUT`, `SALE`, `RETURN`).
-  - Database `CheckConstraint` and service-level validation preventing negative stock.
-- **Billing, Sales & Transaction Integrity (`sales`)**:
-  - Multi-item `SaleInvoice` creation with server-side `subtotal` and `total_amount` calculation.
-  - Automatic FEFO (First-Expired, First-Out) or explicit batch stock deduction.
-  - Wrapped in `transaction.atomic()` with deterministic `select_for_update()` locking to handle simultaneous sales safely and roll back cleanly on failure.
-  - Optional `idempotency_key` (unique per branch) to prevent duplicate stock deductions on retries.
+```
+backend/
+├── accounts/    User model, JWT auth, roles, permissions, throttles, password reset
+├── branches/    Pharmacy branches and branch-scoped access
+├── inventory/   Medicine catalog, branch batches, stock ledger, adjustment services
+├── sales/       Invoices, line items, idempotent billing service
+├── audit/       Append-only audit events and read-only audit API
+└── config/      Settings, root URLs, WSGI/ASGI
+```
+
+Responsibilities are intentionally narrow:
+
+- **Views** handle HTTP input/output and choose serializers/permissions.
+- **Serializers** validate input and shape responses.
+- **Services** own business transactions (`inventory/services.py`, `sales/services.py`).
+- **Selectors** centralise branch-scoped querysets (`inventory/selectors.py`, `sales/selectors.py`).
+- **Permissions** enforce role and object-level access (`accounts/permissions.py`).
+- **Models** hold data structure plus database constraints.
+- **Audit** is a small app with an explicit `record_audit()` service and a viewset mixin.
+
+Not every CRUD operation is wrapped in a service; service boundaries are used where transactions, locking, idempotency, or audit consistency matter.
+
+## Core Guarantees
+
+### 1. Database integrity and concurrency
+
+- Billing and stock adjustments run inside `transaction.atomic()`.
+- Relevant `MedicineBatch` rows are locked with `select_for_update()` in deterministic `id` order to avoid deadlocks.
+- Stock allocation is performed in memory against the locked rows before anything is written. This also handles multiple line items for the same batch without over-allocation.
+- Invoice creation, line items, batch quantity updates, stock movements, and audit events all commit or roll back together.
+- PostgreSQL `CHECK` constraints prevent negative stock even if service code is bypassed.
+- A PostgreSQL trigger rejects `UPDATE` and `DELETE` on `inventory_stockmovement`; the model also blocks them. Corrections must be recorded as a new compensating movement.
+- Ledger constraints enforce `quantity_change = new_quantity - previous_quantity` and the correct sign for inflow/outflow movement types.
+
+### 2. Idempotent billing
+
+Clients send an `Idempotency-Key` header (a body `idempotency_key` is still accepted for backward compatibility).
+
+- The key is scoped by `(user, branch, operation, key)` with a database uniqueness constraint.
+- A request first reserves an `IdempotencyRecord` in `IN_PROGRESS` state in its own committed transaction.
+- Concurrent requests with the same key either observe `IN_PROGRESS` and receive `409 Conflict`, or observe `COMPLETED` and receive the original invoice with `200 OK` and `Idempotency-Replayed: true`.
+- The record is marked `COMPLETED` in the same transaction as the invoice, stock deduction, ledger entries, and audit event.
+- If the business transaction fails, the invoice/stock changes roll back and the record is marked `FAILED` in a separate transaction. A retry with the same payload may proceed.
+- Reusing a key with a different payload returns `409 Conflict`.
+- A crashed `IN_PROGRESS` request can be reclaimed after `IDEMPOTENCY_IN_PROGRESS_TIMEOUT_SECONDS`; if the invoice already exists it is returned instead of re-selling stock.
+- The invoice uniqueness constraint is `(sold_by, branch, idempotency_key)`.
+
+### 3. Security and branch isolation
+
+- JWT access/refresh tokens, refresh rotation, logout blacklisting, and `last_login` updates.
+- Roles: `SUPER_ADMIN`, `BRANCH_ADMIN`, `STAFF`.
+- Super Admin sees all branches. Branch Admin and Staff are restricted to assigned branches through both queryset scoping and object-level permissions.
+- Invoice, batch, stock-movement, user, and audit querysets are branch scoped server-side. Frontend restrictions are never treated as a security boundary.
+- Staff can read permitted inventory and create sales but cannot adjust stock or manage users.
+- Branch Admins can only manage Staff users and assign branches they already control.
+- Password reset uses Django's signed token generator. The request endpoint always returns the same response so account existence is not leaked.
+
+### 4. Rate limiting
+
+DRF throttling uses the default Django cache. Set `REDIS_URL` to share counters across processes; without it a per-process memory cache is used for local development.
+
+| Scope | Default | Key |
+| --- | --- | --- |
+| Anonymous | `30/min` | client IP |
+| Authenticated | `300/min` | user |
+| Login | `5/min` | client IP |
+| Billing (invoice create) | `30/min` | user |
+| Password reset request | `3/hour` | client IP |
+
+Every rate is configurable with `THROTTLE_*_RATE` environment variables. Set `NUM_PROXIES` when running behind a trusted reverse proxy so client IPs are read from `X-Forwarded-For`.
+
+### 5. Audit trail and stock ledger
+
+`AuditLog` records:
+
+- actor (with username snapshot for deletion safety)
+- action (`CREATE`, `UPDATE`, `DELETE`, `STOCK_ADJUSTMENT`, `SALE`, password events)
+- model name, object id, object representation
+- branch
+- before/after JSON snapshots
+- reason and request IP
+- timestamp
+
+Password fields are explicitly excluded from snapshots. Audit events are written in the same transaction as the operation, so rolled-back operations leave no audit record. Administrators can read audit events at `GET /api/audit-logs/`.
+
+`StockMovement` is the inventory ledger. Movement types cover restock, purchase, adjustment in/out, sale, return, damaged, and expired stock. Each row stores previous/new quantities, the signed change, the responsible user, an optional reason, and a reference type/id (for example `INVOICE` + invoice number).
 
 ## Installation and Setup
 
-1. **Clone the repository** and navigate to the backend directory:
-   ```bash
-   cd pharmacy-management/backend
-   ```
+```bash
+cd backend
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env
+createdb pharmacy_db
+python manage.py migrate
+python manage.py createsuperuser
+python manage.py runserver
+```
 
-2. **Create and activate a virtual environment**:
-   ```bash
-   python3 -m venv .venv
-   source .venv/bin/activate
-   ```
-
-3. **Install dependencies**:
-   ```bash
-   pip install -r requirements.txt
-   ```
-
-4. **Create the PostgreSQL database**:
-   ```bash
-   createdb pharmacy_db
-   ```
-
-## Environment Variables & Database Configuration
-
-Copy `.env.example` to `.env` and update values for your local PostgreSQL setup:
+Start Redis if you want shared throttling:
 
 ```bash
-cp .env.example .env
+redis-server
 ```
+
+## Environment Variables
 
 | Variable | Description | Default |
 | --- | --- | --- |
-| `DEBUG` | Enable Django debug mode | `True` |
-| `SECRET_KEY` | Django cryptographic secret key | `change-me-...` |
+| `DEBUG` | Django debug mode | `True` |
+| `SECRET_KEY` | Django cryptographic secret | development key |
 | `ALLOWED_HOSTS` | Comma-separated allowed hosts | `localhost,127.0.0.1` |
-| `DB_NAME` | PostgreSQL database name | `pharmacy_db` |
-| `DB_USER` | PostgreSQL username | `suyeshpoudel` |
-| `DB_PASSWORD` | PostgreSQL password | *(empty)* |
-| `DB_HOST` | PostgreSQL host | `localhost` |
-| `DB_PORT` | PostgreSQL port | `5432` |
-| `ACCESS_TOKEN_LIFETIME_MINUTES` | JWT access token lifetime | `60` |
-| `REFRESH_TOKEN_LIFETIME_DAYS` | JWT refresh token lifetime | `7` |
-| `CORS_ALLOWED_ORIGINS` | Comma-separated frontend origins allowed by CORS | `http://localhost:5173,http://127.0.0.1:5173` |
+| `DB_NAME` / `DB_USER` / `DB_PASSWORD` / `DB_HOST` / `DB_PORT` | PostgreSQL connection | `pharmacy_db` / local user / empty / `localhost` / `5432` |
+| `ACCESS_TOKEN_LIFETIME_MINUTES` | JWT access lifetime | `60` |
+| `REFRESH_TOKEN_LIFETIME_DAYS` | JWT refresh lifetime | `7` |
+| `CORS_ALLOWED_ORIGINS` | Allowed frontend origins | local Vite origins |
+| `REDIS_URL` | Redis cache URL for throttling; empty uses local memory | empty |
+| `THROTTLE_ANON_RATE` | Anonymous rate | `30/min` |
+| `THROTTLE_USER_RATE` | Authenticated rate | `300/min` |
+| `THROTTLE_LOGIN_RATE` | Login rate | `5/min` |
+| `THROTTLE_BILLING_RATE` | Invoice-create rate | `30/min` |
+| `THROTTLE_PASSWORD_RESET_RATE` | Password reset request rate | `3/hour` |
+| `NUM_PROXIES` | Trusted reverse proxies in front of Django | `0` |
+| `IDEMPOTENCY_IN_PROGRESS_TIMEOUT_SECONDS` | Stale idempotency reclaim window | `60` |
+| `EMAIL_BACKEND` | Password reset email backend | console backend |
+| `DEFAULT_FROM_EMAIL` | Reset email sender | `noreply@pharmacy.local` |
+| `PASSWORD_RESET_TIMEOUT_SECONDS` | Reset token lifetime | `259200` |
 
-## Database Migration Instructions
-
-Apply all migrations to PostgreSQL:
+## Database Migrations
 
 ```bash
 python manage.py migrate
 ```
 
-Optionally create a Super Admin user:
+Important migrations:
+
+- `accounts.0001_initial` — custom user, roles, branch assignments.
+- `branches.0001_initial` — branches.
+- `inventory.0001_initial` — medicines, batches, movements, negative-stock constraints.
+- `audit.0001_initial` — audit log.
+- `inventory.0002_stockmovement_reference_type_and_more` — new movement types, ledger consistency constraints, immutability trigger.
+- `sales.0002_idempotencyrecord_and_more` — idempotency records and user-scoped invoice key uniqueness.
+
+## Running Tests
+
+PostgreSQL is required, especially for row-locking and concurrency tests.
 
 ```bash
-python manage.py createsuperuser
-```
-
-## Running the Application
-
-Start the development server:
-
-```bash
-python manage.py runserver
-```
-
-## Running Automated Tests
-
-Run the full test suite (runs against PostgreSQL, including concurrent transaction tests):
-
-```bash
+# Django runner
 python manage.py test -v 2
+
+# pytest / pytest-django
+pytest
 ```
 
-## API Documentation Access
+The suite covers:
 
-Once the server is running, open:
+- concurrent sales against the last units of stock
+- concurrent stock adjustments that would otherwise go negative
+- complete rollback when invoice item creation or audit writing fails
+- idempotent replay, duplicate keys, concurrent same-key requests, and failed-request retries
+- branch isolation, IDOR attempts, Super Admin cross-branch access
+- login, authenticated, billing, and password-reset throttling
+- audit attribution, before/after quantities, and rollback of audit/ledger rows
+- stock ledger chain consistency and database immutability constraints
 
-- **Swagger UI**: `http://127.0.0.1:8000/api/docs/`
-- **ReDoc**: `http://127.0.0.1:8000/api/redoc/`
-- **OpenAPI Schema (YAML/JSON)**: `http://127.0.0.1:8000/api/schema/`
+## API Documentation
+
+- Swagger UI: `http://127.0.0.1:8000/api/docs/`
+- ReDoc: `http://127.0.0.1:8000/api/redoc/`
+- OpenAPI schema: `http://127.0.0.1:8000/api/schema/`
 
 ### Primary Endpoints
 
-- `POST /api/auth/login/` — Obtain JWT access & refresh tokens
-- `POST /api/auth/refresh/` — Refresh access token
-- `POST /api/auth/logout/` — Blacklist refresh token
-- `GET /api/auth/me/` — Current user profile & assigned branches
-- `CRUD /api/users/` & `POST /api/users/{id}/assign-branches/` — User & branch assignment management
-- `CRUD /api/branches/` — Pharmacy branch management
-- `CRUD /api/medicines/` — Medicine catalog management
-- `CRUD /api/inventory/batches/` & `POST /api/inventory/batches/{id}/adjust/` — Branch batch inventory & stock adjustments
-- `GET /api/inventory/movements/` — Stock movement audit history
-- `GET/POST /api/sales/` — Create & view sales invoices
+- `POST /api/auth/login/` — JWT login
+- `POST /api/auth/refresh/` — refresh access token
+- `POST /api/auth/logout/` — blacklist refresh token
+- `POST /api/auth/password-reset/` — request reset email
+- `POST /api/auth/password-reset/confirm/` — confirm reset
+- `GET /api/auth/me/` — current user and branches
+- `CRUD /api/users/` and `POST /api/users/{id}/assign-branches/` — user management
+- `CRUD /api/branches/` — branch management
+- `CRUD /api/medicines/` — medicine catalog
+- `CRUD /api/inventory/batches/` and `POST /api/inventory/batches/{id}/adjust/` — batch inventory
+- `GET /api/inventory/movements/` — immutable stock ledger
+- `GET/POST /api/sales/` — invoices and billing
+- `GET /api/audit-logs/` — branch-scoped audit trail for admins
+
+### Example: idempotent checkout
+
+```bash
+curl -X POST http://127.0.0.1:8000/api/sales/ \
+  -H "Authorization: Bearer <ACCESS_TOKEN>" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: checkout-7f3c2b9a" \
+  -d '{
+    "branch": 1,
+    "customer_name": "Jane Doe",
+    "discount_amount": "5.00",
+    "items": [
+      {"medicine": 1, "quantity": 2},
+      {"medicine": 2, "batch": 4, "quantity": 1}
+    ]
+  }'
+```
+
+First request:
+
+```http
+HTTP/1.1 201 Created
+Idempotency-Key: checkout-7f3c2b9a
+```
+
+```json
+{
+  "id": 42,
+  "invoice_number": "INV-20261201-AB12CD34",
+  "branch": 1,
+  "subtotal": "33.00",
+  "discount_amount": "5.00",
+  "total_amount": "28.00",
+  "items": [
+    {
+      "medicine": 1,
+      "batch": 2,
+      "quantity": 2,
+      "unit_price": "12.50",
+      "line_total": "25.00"
+    }
+  ]
+}
+```
+
+Repeating the exact request:
+
+```http
+HTTP/1.1 200 OK
+Idempotency-Key: checkout-7f3c2b9a
+Idempotency-Replayed: true
+```
+
+The same invoice is returned and stock is not deducted again.
+
+### Example: conflict and throttling
+
+```http
+HTTP/1.1 409 Conflict
+{"detail": "This Idempotency-Key was already used with a different request payload."}
+```
+
+```http
+HTTP/1.1 429 Too Many Requests
+{"detail": "Request was throttled. Expected available in 60 seconds."}
+```
+
+## Engineering Decisions
+
+- **Lock rows, not application state.** PostgreSQL row locks are the source of truth; serializer checks alone cannot prevent overselling.
+- **Lock in deterministic order.** Sorting medicine/batch ids avoids deadlocks between concurrent carts.
+- **Reserve idempotency keys before work starts.** This makes concurrent retries visible and prevents two checkouts from racing through validation.
+- **Keep idempotency result updates in the business transaction.** Invoice, stock, ledger, audit, and completion status succeed or fail together. Failed records are persisted separately after rollback so retries are possible.
+- **Enforce invariants in the database too.** Constraints and a trigger protect integrity even if a future code path bypasses services.
+- **Audit explicitly, not through opaque signals.** Services know the actor, branch, reason, and before/after values, so the audit trail stays meaningful and transactional.
+- **Scope every query by role.** Branch isolation lives in selectors, permissions, and service-level checks instead of relying on the frontend.
+- **Use native Django/PostgreSQL features.** Redis is optional and only used for shared throttle counters.
+
+## Known Limitations
+
+- Audit log rows are append-only by API convention but are not protected by a database trigger; stock movements are protected at both model and database level.
+- Idempotency records are not automatically purged. A periodic cleanup job can delete old `COMPLETED`/`FAILED` rows.
+- Password reset emails use a console backend by default; configure a real `EMAIL_BACKEND` in production.
+- The throttling tests patch the in-memory throttle rate map because DRF caches `THROTTLE_RATES` at import; production rates are still loaded from settings/environment.

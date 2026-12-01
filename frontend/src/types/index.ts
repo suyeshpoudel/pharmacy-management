@@ -73,10 +73,13 @@ export interface MedicineBatch {
 
 export type MovementType =
   | 'RESTOCK'
+  | 'PURCHASE'
   | 'ADJUSTMENT_IN'
   | 'ADJUSTMENT_OUT'
   | 'SALE'
-  | 'RETURN';
+  | 'RETURN'
+  | 'DAMAGED'
+  | 'EXPIRED';
 
 export type AdjustmentMovementType =
   | 'RESTOCK'

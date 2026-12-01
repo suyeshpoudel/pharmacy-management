@@ -152,3 +152,17 @@ class LogoutSerializer(serializers.Serializer):
     """Serializer for blacklisting a refresh token on logout."""
 
     refresh = serializers.CharField()
+
+
+class PasswordResetRequestSerializer(serializers.Serializer):
+    """Request a password reset for an email address."""
+
+    email = serializers.EmailField()
+
+
+class PasswordResetConfirmSerializer(serializers.Serializer):
+    """Confirm a password reset using a Django-generated token."""
+
+    uid = serializers.CharField()
+    token = serializers.CharField()
+    new_password = serializers.CharField(write_only=True, min_length=8)

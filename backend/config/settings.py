@@ -36,6 +36,7 @@ INSTALLED_APPS = [
     'accounts',
     'inventory',
     'sales',
+    'audit',
 ]
 
 MIDDLEWARE = [
@@ -104,6 +105,36 @@ USE_TZ = True
 STATIC_URL = 'static/'
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
+# ---------------------------------------------------------------------------
+# Cache / rate limiting
+# ---------------------------------------------------------------------------
+# DRF throttles use Django's default cache. Use Redis when REDIS_URL is set so
+# limits are shared across processes; otherwise fall back to per-process memory
+# for local development and the test suite.
+REDIS_URL = os.getenv('REDIS_URL', '').strip()
+if REDIS_URL:
+    CACHES = {
+        'default': {
+            'BACKEND': 'django.core.cache.backends.redis.RedisCache',
+            'LOCATION': REDIS_URL,
+        }
+    }
+else:
+    CACHES = {
+        'default': {
+            'BACKEND': 'django.core.cache.backends.locmem.LocMemCache',
+            'LOCATION': 'pharmacy-locmem',
+        }
+    }
+
+THROTTLE_RATES = {
+    'anon': os.getenv('THROTTLE_ANON_RATE', '30/min'),
+    'user': os.getenv('THROTTLE_USER_RATE', '300/min'),
+    'login': os.getenv('THROTTLE_LOGIN_RATE', '5/min'),
+    'billing': os.getenv('THROTTLE_BILLING_RATE', '30/min'),
+    'password_reset': os.getenv('THROTTLE_PASSWORD_RESET_RATE', '3/hour'),
+}
+
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': (
         'rest_framework_simplejwt.authentication.JWTAuthentication',
@@ -114,7 +145,34 @@ REST_FRAMEWORK = {
     'DEFAULT_SCHEMA_CLASS': 'drf_spectacular.openapi.AutoSchema',
     'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.PageNumberPagination',
     'PAGE_SIZE': 20,
+    'DEFAULT_THROTTLE_CLASSES': (
+        'rest_framework.throttling.AnonRateThrottle',
+        'rest_framework.throttling.UserRateThrottle',
+    ),
+    'DEFAULT_THROTTLE_RATES': THROTTLE_RATES,
+    # Set this when running behind a trusted reverse proxy so client IPs are
+    # read from X-Forwarded-For instead of the proxy address.
+    'NUM_PROXIES': int(os.getenv('NUM_PROXIES', '0')) or None,
 }
+
+# ---------------------------------------------------------------------------
+# Idempotency
+# ---------------------------------------------------------------------------
+# How long an IN_PROGRESS idempotency record may stay unclaimed before a retry
+# is allowed to take it over. Protects against crashed workers.
+IDEMPOTENCY_IN_PROGRESS_TIMEOUT_SECONDS = int(
+    os.getenv('IDEMPOTENCY_IN_PROGRESS_TIMEOUT_SECONDS', '60')
+)
+
+# ---------------------------------------------------------------------------
+# Email (password reset)
+# ---------------------------------------------------------------------------
+EMAIL_BACKEND = os.getenv(
+    'EMAIL_BACKEND',
+    'django.core.mail.backends.console.EmailBackend',
+)
+DEFAULT_FROM_EMAIL = os.getenv('DEFAULT_FROM_EMAIL', 'noreply@pharmacy.local')
+PASSWORD_RESET_TIMEOUT = int(os.getenv('PASSWORD_RESET_TIMEOUT_SECONDS', '259200'))
 
 SIMPLE_JWT = {
     'ACCESS_TOKEN_LIFETIME': timedelta(
@@ -125,6 +183,7 @@ SIMPLE_JWT = {
     ),
     'ROTATE_REFRESH_TOKENS': True,
     'BLACKLIST_AFTER_ROTATION': True,
+    'UPDATE_LAST_LOGIN': True,
     'AUTH_HEADER_TYPES': ('Bearer',),
 }
 

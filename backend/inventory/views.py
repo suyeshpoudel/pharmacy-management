@@ -8,8 +8,10 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from accounts.permissions import HasBranchAccess, IsAdminRole, IsAdminRoleOrReadOnly
+from audit.mixins import AuditLogMixin
 
 from .models import Medicine, MedicineBatch, StockMovement
+from .selectors import batches_visible_to, stock_movements_visible_to
 from .serializers import (
     MedicineBatchSerializer,
     MedicineSerializer,
@@ -27,7 +29,7 @@ from .services import adjust_batch_stock
     partial_update=extend_schema(tags=['Medicines'], summary='Partially update a medicine (Admin)'),
     destroy=extend_schema(tags=['Medicines'], summary='Delete a medicine (Admin)'),
 )
-class MedicineViewSet(viewsets.ModelViewSet):
+class MedicineViewSet(AuditLogMixin, viewsets.ModelViewSet):
     """Manage medicine catalog entries."""
 
     serializer_class = MedicineSerializer
@@ -45,7 +47,7 @@ class MedicineViewSet(viewsets.ModelViewSet):
 
     def perform_destroy(self, instance):
         try:
-            instance.delete()
+            super().perform_destroy(instance)
         except ProtectedError:
             raise ValidationError(
                 {'detail': 'Cannot delete medicine with existing batches or sales history.'}
@@ -60,20 +62,22 @@ class MedicineViewSet(viewsets.ModelViewSet):
     partial_update=extend_schema(tags=['Inventory'], summary='Partially update batch metadata (Admin)'),
     destroy=extend_schema(tags=['Inventory'], summary='Delete an empty batch (Admin)'),
 )
-class MedicineBatchViewSet(viewsets.ModelViewSet):
+class MedicineBatchViewSet(AuditLogMixin, viewsets.ModelViewSet):
     """Manage branch-specific medicine batches and stock adjustments."""
 
     serializer_class = MedicineBatchSerializer
     permission_classes = [IsAdminRoleOrReadOnly, HasBranchAccess]
     queryset = MedicineBatch.objects.all()
+    audit_create = False  # create_batch_with_stock records the audit event.
 
     def get_queryset(self):
         if getattr(self, 'swagger_fake_view', False):
             return MedicineBatch.objects.none()
         user = self.request.user
-        qs = MedicineBatch.objects.select_related('medicine', 'branch')
-        if not user.is_super_admin:
-            qs = qs.filter(branch__in=user.branches.all())
+        qs = batches_visible_to(
+            user,
+            MedicineBatch.objects.select_related('medicine', 'branch'),
+        )
 
         branch_id = self.request.query_params.get('branch')
         medicine_id = self.request.query_params.get('medicine')
@@ -89,7 +93,7 @@ class MedicineBatchViewSet(viewsets.ModelViewSet):
 
     def perform_destroy(self, instance):
         try:
-            instance.delete()
+            super().perform_destroy(instance)
         except ProtectedError:
             raise ValidationError(
                 {'detail': 'Cannot delete batch with existing stock movements or sales.'}
@@ -140,9 +144,12 @@ class StockMovementViewSet(viewsets.ReadOnlyModelViewSet):
         if getattr(self, 'swagger_fake_view', False):
             return StockMovement.objects.none()
         user = self.request.user
-        qs = StockMovement.objects.select_related('branch', 'medicine', 'batch', 'performed_by')
-        if not user.is_super_admin:
-            qs = qs.filter(branch__in=user.branches.all())
+        qs = stock_movements_visible_to(
+            user,
+            StockMovement.objects.select_related(
+                'branch', 'medicine', 'batch', 'performed_by'
+            ),
+        )
 
         branch_id = self.request.query_params.get('branch')
         medicine_id = self.request.query_params.get('medicine')

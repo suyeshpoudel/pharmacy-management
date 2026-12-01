@@ -9,8 +9,9 @@ pharmacy-management/
 ├── backend/          Django + DRF + PostgreSQL REST API
 │   ├── accounts/     Authentication, users, roles, permissions
 │   ├── branches/     Pharmacy branch management
-│   ├── inventory/    Medicine catalog, batches, stock movements
-│   ├── sales/        Invoices and transaction-safe billing
+│   ├── inventory/    Medicine catalog, batches, immutable stock ledger
+│   ├── sales/        Invoices, idempotent billing, transaction-safe stock deduction
+│   ├── audit/        Append-only audit trail and read-only audit API
 │   └── config/       Django project configuration
 ├── frontend/         React + TypeScript + Vite dashboard
 └── docs/             Local assessment documents (ignored by Git)
@@ -24,8 +25,11 @@ pharmacy-management/
 - **Batch inventory** with expiry tracking, low-stock visibility, stock adjustments, and a full movement audit ledger.
 - **Point-of-sale billing** with cart management, server-side totals, stock validation, and printable invoices.
 - **User management** with role and branch assignment.
-- **JWT authentication** with access token refresh and logout blacklisting.
-- **Transaction-safe sales** using PostgreSQL row locking, database constraints, and idempotency keys.
+- **JWT authentication** with access token refresh, logout blacklisting, and password reset.
+- **Transaction-safe sales** using PostgreSQL row locking, database constraints, and `Idempotency-Key` request headers.
+- **Immutable stock movement ledger** covering purchases, sales, returns, adjustments, damaged, and expired stock.
+- **Audit trail** with actor, branch, before/after values, reason, and timestamps.
+- **Redis-backed rate limiting** for login, anonymous, authenticated, billing, and password-reset traffic.
 - **Interactive API documentation** through Swagger UI and ReDoc.
 
 ## Backend
