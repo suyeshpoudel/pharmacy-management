@@ -46,11 +46,13 @@ pip install -r requirements.txt
 cp .env.example .env
 createdb pharmacy_db
 python manage.py migrate
-python manage.py createsuperuser
+python manage.py seed_demo_data
 python manage.py runserver
 ```
 
 The API runs at `http://127.0.0.1:8000`. Swagger UI is available at `http://127.0.0.1:8000/api/docs/`.
+
+`seed_demo_data` creates demo branches, users, medicines, batches, stock adjustments, and sales. Sign in with `admin` / `Pharmacy@12345` (see [`backend/README.md`](backend/README.md) for the other demo users and options). To start without demo data, run `python manage.py createsuperuser` instead.
 
 ## Frontend
 
@@ -69,10 +71,10 @@ The dashboard runs at `http://127.0.0.1:5173` and expects the backend at `http:/
 
 ## Demo Roles
 
-| Role | Access |
-| --- | --- |
-| Super Admin | All branches, branches management, users, inventory, and sales |
-| Branch Admin | Assigned branches, inventory, medicines, staff users, and branch sales |
-| Staff | Assigned branches, medicine and inventory visibility, and sales |
+| Role | Demo user | Access |
+| --- | --- | --- |
+| Super Admin | `admin` | All branches, branches management, users, inventory, and sales |
+| Branch Admin | `main_admin`, `lakeside_admin` | Assigned branches, inventory, medicines, staff users, and branch sales |
+| Staff | `staff` | Assigned branches, medicine and inventory visibility, and sales |
 
 Frontend role checks shape the interface, but the Django REST API enforces the actual security boundary.

@@ -124,6 +124,37 @@ Start Redis if you want shared throttling:
 redis-server
 ```
 
+## Demo Data
+
+Seed deterministic demo branches, users, medicines, batches, stock adjustments, and sales:
+
+```bash
+python manage.py seed_demo_data
+```
+
+The command is idempotent: rerunning it does not duplicate seeded sales, stock movements, or batches. It does reset the demo user passwords.
+
+| Username | Role | Branches |
+| --- | --- | --- |
+| `admin` | Super Admin | All |
+| `main_admin` | Branch Admin | Main |
+| `lakeside_admin` | Branch Admin | Lakeside |
+| `staff` | Staff | Main |
+
+Default password: `Pharmacy@12345`
+
+Override the password with `--password` or `SEED_DEMO_PASSWORD`:
+
+```bash
+python manage.py seed_demo_data --password 'A-stronger-demo-password'
+```
+
+If `DEBUG=False`, the command refuses to run unless `--force` is passed:
+
+```bash
+python manage.py seed_demo_data --force
+```
+
 ## Environment Variables
 
 | Variable | Description | Default |
