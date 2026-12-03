@@ -77,6 +77,7 @@ export function BranchFormModal({ open, branch, onClose }: BranchFormModalProps)
       title={branch ? 'Edit branch' : 'Create branch'}
       description="Branch details are used across inventory, sales, and user assignments."
       onClose={onClose}
+      busy={mutation.isPending}
       size="lg"
       footer={
         <>

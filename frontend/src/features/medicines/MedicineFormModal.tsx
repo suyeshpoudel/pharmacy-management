@@ -85,6 +85,7 @@ export function MedicineFormModal({ open, medicine, onClose }: MedicineFormModal
       title={medicine ? 'Edit medicine' : 'Add medicine'}
       description="Catalog details used across every branch."
       onClose={onClose}
+      busy={mutation.isPending}
       size="lg"
       footer={
         <>

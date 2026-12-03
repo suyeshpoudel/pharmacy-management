@@ -120,6 +120,7 @@ export function UserFormModal({ open, user, onClose }: UserFormModalProps) {
       title={user ? 'Edit user' : 'Create user'}
       description="Assign a role and branch access. The backend enforces every permission."
       onClose={onClose}
+      busy={mutation.isPending}
       size="lg"
       footer={
         <>

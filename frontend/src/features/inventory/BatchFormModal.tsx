@@ -100,6 +100,7 @@ export function BatchFormModal({ open, batch, defaultBranchId, onClose }: BatchF
           : 'Create a branch-specific batch and record its initial stock.'
       }
       onClose={onClose}
+      busy={mutation.isPending}
       size="lg"
       footer={
         <>

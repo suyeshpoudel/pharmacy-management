@@ -86,6 +86,7 @@ export function AdjustStockModal({ open, batch, onClose }: AdjustStockModalProps
       title="Adjust stock"
       description="Add, deduct, or return stock for this batch. Every change is recorded in the movement ledger."
       onClose={onClose}
+      busy={mutation.isPending}
       footer={
         <>
           <Button variant="outline" onClick={onClose} disabled={mutation.isPending}>

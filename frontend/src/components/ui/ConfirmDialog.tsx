@@ -27,6 +27,7 @@ export function ConfirmDialog({
       open={open}
       title={title}
       onClose={onCancel}
+      busy={loading}
       size="sm"
       footer={
         <>
