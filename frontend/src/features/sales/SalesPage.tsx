@@ -1,4 +1,5 @@
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
+import axios from 'axios';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -27,6 +28,8 @@ import { extractApiError, formatCurrency, formatDateTime } from '../../lib/forma
 import type { Medicine, SaleInvoice } from '../../types';
 import { useAuth } from '../auth/useAuth';
 import { estimateLine, groupSaleStock } from './estimate';
+import { clearPendingSale, readPendingSale, savePendingSale } from './recovery';
+import type { PendingSale } from './recovery';
 
 interface CartLine {
   medicineId: number;
@@ -50,14 +53,17 @@ export function SalesPage() {
   });
   const [search, setSearch] = useState('');
   const [pendingBranchId, setPendingBranchId] = useState<string | null>(null);
-  const saleAttempt = useRef<{ payload: string; key: string } | null>(null);
+  const [recovery, setRecovery] = useState<{ sale: PendingSale | null; error: string | null }>(() => {
+    try { return { sale: user ? readPendingSale(window.sessionStorage, user.id) : null, error: null }; }
+    catch { return { sale: null, error: 'Saved sale recovery data could not be read. Check invoices before starting another sale.' }; }
+  });
+  const [clearRecoveryOpen, setClearRecoveryOpen] = useState(false);
   const [cart, setCart] = useState<CartLine[]>([]);
   const [discount, setDiscount] = useState('0');
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
   const [successInvoice, setSuccessInvoice] = useState<SaleInvoice | null>(null);
   const [submittedEstimate, setSubmittedEstimate] = useState<number | null>(null);
-  const estimateAtSubmission = useRef<number | null>(null);
 
   const batchesQuery = useQuery({
     queryKey: ['inventory', 'batches', 'pos', branchId],
@@ -97,26 +103,17 @@ export function SalesPage() {
   const total = subtotal - discountAmount;
 
   const saleMutation = useMutation({
-    mutationFn: () => {
-      const payload = {
-        branch: Number(branchId),
-        customer_name: customerName.trim(),
-        customer_phone: customerPhone.trim(),
-        discount_amount: discountAmount.toFixed(2),
-        items: cart.map((line) => ({ medicine: line.medicineId, quantity: line.quantity })),
-      };
-      estimateAtSubmission.current = Math.max(total, 0);
-      const fingerprint = JSON.stringify(payload);
-      if (saleAttempt.current?.payload !== fingerprint) {
-        saleAttempt.current = { payload: fingerprint, key: crypto.randomUUID() };
+    mutationFn: ({ sale }: { sale: PendingSale; firstAttempt: boolean }) => salesApi.create(sale.payload),
+    onSuccess: (invoice, { sale }) => {
+      try {
+        clearPendingSale(window.sessionStorage, sale.userId);
+        setRecovery({ sale: null, error: null });
+      } catch {
+        setRecovery({ sale: null, error: 'The sale was recorded, but the saved recovery data could not be cleared. Check this invoice before starting another sale.' });
       }
-      return salesApi.create({ ...payload, idempotency_key: saleAttempt.current.key });
-    },
-    onSuccess: (invoice) => {
       toast.success(`Sale completed — ${invoice.invoice_number}`);
-      saleAttempt.current = null;
       setSuccessInvoice(invoice);
-      setSubmittedEstimate(estimateAtSubmission.current);
+      setSubmittedEstimate(sale.estimate);
       setCart([]);
       setDiscount('0');
       setCustomerName('');
@@ -126,8 +123,55 @@ export function SalesPage() {
       void queryClient.invalidateQueries({ queryKey: ['medicines'] });
       void queryClient.invalidateQueries({ queryKey: ['sales'] });
     },
-    onError: (error) => toast.error(extractApiError(error)),
+    onError: (error, { sale, firstAttempt }) => {
+      // A first validation/permission rejection is definitive. After any uncertain
+      // result, keep the original attempt even if a subsequent retry is rejected.
+      const status = axios.isAxiosError(error) ? error.response?.status : undefined;
+      if (firstAttempt && status && [400, 401, 403, 404, 422].includes(status)) {
+        try { clearPendingSale(window.sessionStorage, sale.userId); setRecovery({ sale: null, error: null }); }
+        catch { setRecovery({ sale, error: 'Could not clear the saved attempt. Check invoices before making another sale.' }); }
+        toast.error(extractApiError(error));
+      } else {
+        setRecovery({ sale, error: extractApiError(error, 'The sale response was interrupted.') });
+      }
+    },
   });
+
+  const submitSale = () => {
+    if (!user) return;
+    const sale: PendingSale = {
+      version: 1,
+      userId: user.id,
+      createdAt: new Date().toISOString(),
+      estimate: Math.max(total, 0),
+      payload: {
+        branch: Number(branchId),
+        customer_name: customerName.trim(),
+        customer_phone: customerPhone.trim(),
+        discount_amount: discountAmount.toFixed(2),
+        items: cart.map((line) => ({ medicine: line.medicineId, quantity: line.quantity })),
+        idempotency_key: crypto.randomUUID(),
+      },
+    };
+    try {
+      savePendingSale(window.sessionStorage, sale);
+      setRecovery({ sale, error: null });
+      saleMutation.mutate({ sale, firstAttempt: true });
+    } catch {
+      toast.error('Unable to save checkout recovery in this tab. Check browser storage and try again.');
+    }
+  };
+
+  const clearRecovery = () => {
+    if (!user) return;
+    try {
+      clearPendingSale(window.sessionStorage, user.id);
+      setRecovery({ sale: null, error: null });
+      setClearRecoveryOpen(false);
+    } catch {
+      setRecovery((current) => ({ ...current, error: 'Could not clear saved recovery data. Check browser storage and try again.' }));
+    }
+  };
 
   const addToCart = (medicine: Medicine) => {
     const stock = availability.get(medicine.id);
@@ -191,7 +235,9 @@ export function SalesPage() {
     !stockChanged &&
     !batchesQuery.isError &&
     !batchesQuery.isLoading &&
-    !saleMutation.isPending;
+    !saleMutation.isPending &&
+    !recovery.sale &&
+    !recovery.error;
 
   if (successInvoice) {
     return (
@@ -277,6 +323,33 @@ export function SalesPage() {
             </div>
           </CardContent>
         </Card>
+      </div>
+    );
+  }
+
+  if (recovery.sale || recovery.error) {
+    const sale = recovery.sale;
+    return (
+      <div>
+        <PageHeader title="Resolve previous sale" description="Check the result before starting another sale." />
+        <Card className="mx-auto max-w-2xl">
+          <CardHeader title="Sale outcome not confirmed" description="The previous request may have been recorded, even if its response did not reach this tab." />
+          <CardContent className="space-y-4">
+            {sale ? <div className="rounded-lg bg-slate-50 p-4 text-sm text-slate-700">
+              <p>Submitted {formatDateTime(sale.createdAt)} · Branch ID {sale.payload.branch}</p>
+              <p className="mt-1">{sale.payload.items.reduce((sum, item) => sum + item.quantity, 0)} items · Estimated total {formatCurrency(sale.estimate)}</p>
+            </div> : null}
+            {recovery.error ? <p role="alert" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">{recovery.error}</p> : null}
+            <p className="text-sm leading-6 text-slate-600">Retrying uses the original details and transaction key. If the sale was recorded, the existing invoice will be returned instead of creating another one.</p>
+            <div className="flex flex-wrap gap-2">
+              {sale ? <Button loading={saleMutation.isPending} onClick={() => saleMutation.mutate({ sale, firstAttempt: false })}>Retry original sale</Button> : null}
+              <Link to="/invoices" className="inline-flex h-10 items-center rounded-lg border border-slate-300 px-4 text-sm font-medium text-slate-700 hover:bg-slate-50">Check invoices</Link>
+              <Button variant="ghost" disabled={saleMutation.isPending} onClick={() => setClearRecoveryOpen(true)}>Clear recovery</Button>
+            </div>
+            <p className="text-xs text-slate-500">Sale details, including any customer information, are saved in this browser tab until resolved. Closing the tab or clearing browser storage removes them.</p>
+          </CardContent>
+        </Card>
+        <ConfirmDialog open={clearRecoveryOpen} title="Clear this sale recovery?" message="Only clear this after checking invoices and confirming the sale was not recorded, or after you have handled the existing invoice. Clearing it removes the original transaction key; a new sale could create a duplicate." confirmLabel="Clear recovery" loading={false} onCancel={() => setClearRecoveryOpen(false)} onConfirm={clearRecovery} />
       </div>
     );
   }
@@ -551,7 +624,7 @@ export function SalesPage() {
                 className="w-full"
                 disabled={!canCheckout}
                 loading={saleMutation.isPending}
-                onClick={() => saleMutation.mutate()}
+                onClick={submitSale}
                 leftIcon={<CheckCircle2 className="h-4 w-4" />}
               >
                 Confirm sale
