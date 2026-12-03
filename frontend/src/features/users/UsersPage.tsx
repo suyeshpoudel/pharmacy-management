@@ -10,6 +10,7 @@ import { Card } from '../../components/ui/Card';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { Input, Select } from '../../components/ui/Input';
 import { PageHeader } from '../../components/ui/PageHeader';
+import { TableViewport } from '../../components/ui/TableViewport';
 import { Pagination } from '../../components/ui/Pagination';
 import { EmptyState, ErrorState, TableSkeleton } from '../../components/ui/States';
 import { useToast } from '../../components/ui/useToast';
@@ -128,6 +129,7 @@ export function UsersPage() {
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <Input
               className="pl-9"
+              aria-label="Search users"
               placeholder="Search users by name, email, or branch"
               value={search}
               onChange={(event) => {
@@ -139,6 +141,7 @@ export function UsersPage() {
           {superAdmin ? (
             <Select
               className="lg:w-44"
+              aria-label="Filter users by role"
               value={roleFilter}
               onChange={(event) => {
                 setRoleFilter(event.target.value);
@@ -153,6 +156,7 @@ export function UsersPage() {
           ) : null}
           <Select
             className="lg:w-40"
+            aria-label="Filter users by status"
             value={statusFilter}
             onChange={(event) => {
               setStatusFilter(event.target.value);
@@ -196,16 +200,16 @@ export function UsersPage() {
             }
           />
         ) : (
-          <div className="overflow-x-auto">
+          <TableViewport label="Users">
             <table className="w-full min-w-[880px] border-collapse text-left text-sm">
               <thead>
-                <tr className="border-b border-slate-100 bg-slate-50/60 text-[11px] uppercase tracking-wide text-slate-500">
-                  <th className="px-5 py-3 font-medium">User</th>
-                  <th className="px-5 py-3 font-medium">Role</th>
-                  <th className="px-5 py-3 font-medium">Branches</th>
-                  <th className="px-5 py-3 font-medium">Status</th>
-                  <th className="px-5 py-3 font-medium">Joined</th>
-                  <th className="px-5 py-3 text-right font-medium">Actions</th>
+                <tr className="border-b border-slate-100 bg-slate-50/60 text-xs uppercase tracking-wide text-slate-500">
+                  <th scope="col" className="px-5 py-3 font-medium">User</th>
+                  <th scope="col" className="px-5 py-3 font-medium">Role</th>
+                  <th scope="col" className="px-5 py-3 font-medium">Branches</th>
+                  <th scope="col" className="px-5 py-3 font-medium">Status</th>
+                  <th scope="col" className="px-5 py-3 font-medium">Joined</th>
+                  <th scope="col" className="px-5 py-3 text-right font-medium">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -289,7 +293,7 @@ export function UsersPage() {
                 })}
               </tbody>
             </table>
-          </div>
+          </TableViewport>
         )}
 
         {!usersQuery.isLoading && !usersQuery.isError ? (

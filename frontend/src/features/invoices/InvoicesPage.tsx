@@ -8,6 +8,7 @@ import { Badge } from '../../components/ui/Badge';
 import { Card } from '../../components/ui/Card';
 import { Input, Select } from '../../components/ui/Input';
 import { PageHeader } from '../../components/ui/PageHeader';
+import { TableViewport } from '../../components/ui/TableViewport';
 import { Pagination } from '../../components/ui/Pagination';
 import { EmptyState, ErrorState, TableSkeleton } from '../../components/ui/States';
 import { useDebounce } from '../../hooks/useDebounce';
@@ -68,6 +69,7 @@ export function InvoicesPage() {
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <Input
               className="pl-9"
+              aria-label="Search invoices"
               placeholder="Search invoice number, customer, branch, or staff"
               value={search}
               onChange={(event) => {
@@ -78,6 +80,7 @@ export function InvoicesPage() {
           </div>
           <Select
             className="sm:w-56"
+            aria-label="Filter invoices by branch"
             value={branchFilter}
             onChange={(event) => {
               setBranchFilter(event.target.value);
@@ -127,18 +130,18 @@ export function InvoicesPage() {
             }
           />
         ) : (
-          <div className="overflow-x-auto">
+          <TableViewport label="Invoices">
             <table className="w-full min-w-[900px] border-collapse text-left text-sm">
               <thead>
-                <tr className="border-b border-slate-100 bg-slate-50/60 text-[11px] uppercase tracking-wide text-slate-500">
-                  <th className="px-5 py-3 font-medium">Invoice</th>
-                  <th className="px-5 py-3 font-medium">Date</th>
-                  <th className="px-5 py-3 font-medium">Branch</th>
-                  <th className="px-5 py-3 font-medium">Customer</th>
-                  <th className="px-5 py-3 font-medium">Sold by</th>
-                  <th className="px-5 py-3 font-medium">Items</th>
-                  <th className="px-5 py-3 font-medium">Total</th>
-                  <th className="px-5 py-3 text-right font-medium">Action</th>
+                <tr className="border-b border-slate-100 bg-slate-50/60 text-xs uppercase tracking-wide text-slate-500">
+                  <th scope="col" className="px-5 py-3 font-medium">Invoice</th>
+                  <th scope="col" className="px-5 py-3 font-medium">Date</th>
+                  <th scope="col" className="px-5 py-3 font-medium">Branch</th>
+                  <th scope="col" className="px-5 py-3 font-medium">Customer</th>
+                  <th scope="col" className="px-5 py-3 font-medium">Sold by</th>
+                  <th scope="col" className="px-5 py-3 font-medium">Items</th>
+                  <th scope="col" className="px-5 py-3 font-medium">Total</th>
+                  <th scope="col" className="px-5 py-3 text-right font-medium">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -183,7 +186,7 @@ export function InvoicesPage() {
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableViewport>
         )}
 
         {!salesQuery.isLoading && !salesQuery.isError ? (

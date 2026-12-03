@@ -16,6 +16,7 @@ import { Card } from '../../components/ui/Card';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { Select } from '../../components/ui/Input';
 import { PageHeader } from '../../components/ui/PageHeader';
+import { TableViewport } from '../../components/ui/TableViewport';
 import { Pagination } from '../../components/ui/Pagination';
 import { EmptyState, ErrorState, TableSkeleton } from '../../components/ui/States';
 import { useToast } from '../../components/ui/useToast';
@@ -174,6 +175,7 @@ export function InventoryPage() {
               <button
                 type="button"
                 onClick={() => changeTab('batches')}
+                aria-pressed={tab === 'batches'}
                 className={
                   tab === 'batches'
                     ? 'rounded-md bg-white px-3 py-1.5 text-xs font-semibold text-slate-900 shadow-sm'
@@ -185,6 +187,7 @@ export function InventoryPage() {
               <button
                 type="button"
                 onClick={() => changeTab('movements')}
+                aria-pressed={tab === 'movements'}
                 className={
                   tab === 'movements'
                     ? 'rounded-md bg-white px-3 py-1.5 text-xs font-semibold text-slate-900 shadow-sm'
@@ -203,6 +206,7 @@ export function InventoryPage() {
 
           <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
             <Select
+              aria-label="Filter inventory by branch"
               value={branchFilter}
               onChange={(event) => {
                 setBranchFilter(event.target.value);
@@ -218,6 +222,7 @@ export function InventoryPage() {
             </Select>
 
             <Select
+              aria-label="Filter inventory by medicine"
               value={medicineFilter}
               onChange={(event) => {
                 setMedicineFilter(event.target.value);
@@ -234,6 +239,7 @@ export function InventoryPage() {
 
             {tab === 'movements' ? (
               <Select
+                aria-label="Filter by movement type"
                 value={movementFilter}
                 onChange={(event) => {
                   setMovementFilter(event.target.value);
@@ -293,17 +299,17 @@ export function InventoryPage() {
               icon={<Boxes className="h-5 w-5" />}
             />
           ) : (
-            <div className="overflow-x-auto">
+            <TableViewport label="Inventory batches">
               <table className="w-full min-w-[920px] border-collapse text-left text-sm">
                 <thead>
-                  <tr className="border-b border-slate-100 bg-slate-50/60 text-[11px] uppercase tracking-wide text-slate-500">
-                    <th className="px-5 py-3 font-medium">Medicine</th>
-                    <th className="px-5 py-3 font-medium">Branch</th>
-                    <th className="px-5 py-3 font-medium">Batch</th>
-                    <th className="px-5 py-3 font-medium">Expiry</th>
-                    <th className="px-5 py-3 font-medium">Quantity</th>
-                    <th className="px-5 py-3 font-medium">Price</th>
-                    <th className="px-5 py-3 text-right font-medium">Actions</th>
+                  <tr className="border-b border-slate-100 bg-slate-50/60 text-xs uppercase tracking-wide text-slate-500">
+                    <th scope="col" className="px-5 py-3 font-medium">Medicine</th>
+                    <th scope="col" className="px-5 py-3 font-medium">Branch</th>
+                    <th scope="col" className="px-5 py-3 font-medium">Batch</th>
+                    <th scope="col" className="px-5 py-3 font-medium">Expiry</th>
+                    <th scope="col" className="px-5 py-3 font-medium">Quantity</th>
+                    <th scope="col" className="px-5 py-3 font-medium">Price</th>
+                    <th scope="col" className="px-5 py-3 text-right font-medium">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -397,7 +403,7 @@ export function InventoryPage() {
                   })}
                 </tbody>
               </table>
-            </div>
+            </TableViewport>
           )
         ) : movementsQuery.isLoading ? (
           <TableSkeleton rows={6} columns={7} />
@@ -410,18 +416,18 @@ export function InventoryPage() {
             icon={<Search className="h-5 w-5" />}
           />
         ) : (
-          <div className="overflow-x-auto">
+          <TableViewport label="Stock movements">
             <table className="w-full min-w-[920px] border-collapse text-left text-sm">
               <thead>
-                <tr className="border-b border-slate-100 bg-slate-50/60 text-[11px] uppercase tracking-wide text-slate-500">
-                  <th className="px-5 py-3 font-medium">Type</th>
-                  <th className="px-5 py-3 font-medium">Medicine</th>
-                  <th className="px-5 py-3 font-medium">Batch</th>
-                  <th className="px-5 py-3 font-medium">Change</th>
-                  <th className="px-5 py-3 font-medium">Quantity</th>
-                  <th className="px-5 py-3 font-medium">Reason</th>
-                  <th className="px-5 py-3 font-medium">By</th>
-                  <th className="px-5 py-3 font-medium">When</th>
+                <tr className="border-b border-slate-100 bg-slate-50/60 text-xs uppercase tracking-wide text-slate-500">
+                  <th scope="col" className="px-5 py-3 font-medium">Type</th>
+                  <th scope="col" className="px-5 py-3 font-medium">Medicine</th>
+                  <th scope="col" className="px-5 py-3 font-medium">Batch</th>
+                  <th scope="col" className="px-5 py-3 font-medium">Change</th>
+                  <th scope="col" className="px-5 py-3 font-medium">Quantity</th>
+                  <th scope="col" className="px-5 py-3 font-medium">Reason</th>
+                  <th scope="col" className="px-5 py-3 font-medium">By</th>
+                  <th scope="col" className="px-5 py-3 font-medium">When</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -459,7 +465,7 @@ export function InventoryPage() {
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableViewport>
         )}
 
         {!activeQuery.isLoading && !activeQuery.isError ? (

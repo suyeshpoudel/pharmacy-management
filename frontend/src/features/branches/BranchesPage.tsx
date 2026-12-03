@@ -10,6 +10,7 @@ import { Card } from '../../components/ui/Card';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { Input } from '../../components/ui/Input';
 import { PageHeader } from '../../components/ui/PageHeader';
+import { TableViewport } from '../../components/ui/TableViewport';
 import { Pagination } from '../../components/ui/Pagination';
 import { EmptyState, ErrorState, TableSkeleton } from '../../components/ui/States';
 import { useToast } from '../../components/ui/useToast';
@@ -102,11 +103,12 @@ export function BranchesPage() {
       />
 
       <Card>
-        <div className="border-b border-slate-100 px-5 py-4">
-          <div className="relative max-w-md">
+        <div className="flex flex-col gap-2 border-b border-slate-100 px-5 py-4 sm:flex-row sm:items-center">
+          <div className="relative w-full max-w-md">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <Input
               className="pl-9"
+              aria-label="Search branches"
               placeholder="Search branches by name, code, or address"
               value={search}
               onChange={(event) => {
@@ -115,6 +117,7 @@ export function BranchesPage() {
               }}
             />
           </div>
+          {search ? <Button variant="ghost" onClick={() => { setSearch(''); setPage(1); }}>Clear search</Button> : null}
         </div>
 
         {branchesQuery.isLoading ? (
@@ -139,17 +142,17 @@ export function BranchesPage() {
             }
           />
         ) : (
-          <div className="overflow-x-auto">
+          <TableViewport label="Branches">
             <table className="w-full min-w-[860px] border-collapse text-left text-sm">
               <thead>
-                <tr className="border-b border-slate-100 bg-slate-50/60 text-[11px] uppercase tracking-wide text-slate-500">
-                  <th className="px-5 py-3 font-medium">Branch</th>
-                  <th className="px-5 py-3 font-medium">Contact</th>
-                  <th className="px-5 py-3 font-medium">Address</th>
-                  <th className="px-5 py-3 font-medium">Team</th>
-                  <th className="px-5 py-3 font-medium">Status</th>
-                  <th className="px-5 py-3 font-medium">Created</th>
-                  <th className="px-5 py-3 text-right font-medium">Actions</th>
+                <tr className="border-b border-slate-100 bg-slate-50/60 text-xs uppercase tracking-wide text-slate-500">
+                  <th scope="col" className="px-5 py-3 font-medium">Branch</th>
+                  <th scope="col" className="px-5 py-3 font-medium">Contact</th>
+                  <th scope="col" className="px-5 py-3 font-medium">Address</th>
+                  <th scope="col" className="px-5 py-3 font-medium">Team</th>
+                  <th scope="col" className="px-5 py-3 font-medium">Status</th>
+                  <th scope="col" className="px-5 py-3 font-medium">Created</th>
+                  <th scope="col" className="px-5 py-3 text-right font-medium">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -205,7 +208,7 @@ export function BranchesPage() {
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableViewport>
         )}
 
         {!branchesQuery.isLoading && !branchesQuery.isError ? (

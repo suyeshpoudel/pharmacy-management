@@ -7,6 +7,7 @@ import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
 import { PageHeader } from '../../components/ui/PageHeader';
+import { TableViewport } from '../../components/ui/TableViewport';
 import { ErrorState, PageLoader } from '../../components/ui/States';
 import { Logo } from '../../components/layout/Logo';
 import { extractApiError, formatCurrency, formatDateTime } from '../../lib/format';
@@ -113,15 +114,15 @@ export function InvoiceDetailPage() {
           </div>
         </div>
 
-        <div className="overflow-x-auto">
+        <TableViewport label="Invoice items">
           <table className="w-full min-w-[560px] border-collapse text-left text-sm">
             <thead>
               <tr className="border-b border-slate-200 bg-slate-50/70 text-[11px] uppercase tracking-wide text-slate-500">
-                <th className="px-6 py-2.5 font-medium">Medicine</th>
-                <th className="px-6 py-2.5 font-medium">Batch</th>
-                <th className="px-6 py-2.5 text-right font-medium">Qty</th>
-                <th className="px-6 py-2.5 text-right font-medium">Unit price</th>
-                <th className="px-6 py-2.5 text-right font-medium">Subtotal</th>
+                <th scope="col" className="px-6 py-2.5 font-medium">Medicine</th>
+                <th scope="col" className="px-6 py-2.5 font-medium">Batch</th>
+                <th scope="col" className="px-6 py-2.5 text-right font-medium">Qty</th>
+                <th scope="col" className="px-6 py-2.5 text-right font-medium">Unit price</th>
+                <th scope="col" className="px-6 py-2.5 text-right font-medium">Subtotal</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -140,7 +141,7 @@ export function InvoiceDetailPage() {
               ))}
             </tbody>
           </table>
-        </div>
+        </TableViewport>
 
         <div className="border-t border-slate-200 px-6 py-5">
           <div className="ml-auto max-w-xs space-y-1.5 text-sm">

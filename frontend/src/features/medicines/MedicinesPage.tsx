@@ -9,6 +9,7 @@ import { Card } from '../../components/ui/Card';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { Input, Select } from '../../components/ui/Input';
 import { PageHeader } from '../../components/ui/PageHeader';
+import { TableViewport } from '../../components/ui/TableViewport';
 import { Pagination } from '../../components/ui/Pagination';
 import { EmptyState, ErrorState, TableSkeleton } from '../../components/ui/States';
 import { useToast } from '../../components/ui/useToast';
@@ -109,6 +110,7 @@ export function MedicinesPage() {
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <Input
               className="pl-9"
+              aria-label="Search medicines"
               placeholder="Search medicines by name"
               value={search}
               onChange={(event) => {
@@ -119,6 +121,7 @@ export function MedicinesPage() {
           </div>
           <Select
             className="sm:w-48"
+            aria-label="Filter medicines by category"
             value={category}
             onChange={(event) => {
               setCategory(event.target.value);
@@ -132,6 +135,7 @@ export function MedicinesPage() {
               </option>
             ))}
           </Select>
+          {search || category ? <Button variant="ghost" onClick={() => { setSearch(''); setCategory(''); setPage(1); }}>Clear filters</Button> : null}
         </div>
 
         {listQuery.isLoading ? (
@@ -155,17 +159,17 @@ export function MedicinesPage() {
             }
           />
         ) : (
-          <div className="overflow-x-auto">
+          <TableViewport label="Medicines">
             <table className="w-full min-w-[760px] border-collapse text-left text-sm">
               <thead>
-                <tr className="border-b border-slate-100 bg-slate-50/60 text-[11px] uppercase tracking-wide text-slate-500">
-                  <th className="px-5 py-3 font-medium">Medicine</th>
-                  <th className="px-5 py-3 font-medium">Category</th>
-                  <th className="px-5 py-3 font-medium">Price</th>
-                  <th className="px-5 py-3 font-medium">Available</th>
-                  <th className="px-5 py-3 font-medium">Nearest expiry</th>
-                  <th className="px-5 py-3 font-medium">Status</th>
-                  <th className="px-5 py-3 text-right font-medium">Actions</th>
+                <tr className="border-b border-slate-100 bg-slate-50/60 text-xs uppercase tracking-wide text-slate-500">
+                  <th scope="col" className="px-5 py-3 font-medium">Medicine</th>
+                  <th scope="col" className="px-5 py-3 font-medium">Category</th>
+                  <th scope="col" className="px-5 py-3 font-medium">Price</th>
+                  <th scope="col" className="px-5 py-3 font-medium">Available</th>
+                  <th scope="col" className="px-5 py-3 font-medium">Nearest expiry</th>
+                  <th scope="col" className="px-5 py-3 font-medium">Status</th>
+                  <th scope="col" className="px-5 py-3 text-right font-medium">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -234,7 +238,7 @@ export function MedicinesPage() {
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableViewport>
         )}
 
         {!listQuery.isLoading && !listQuery.isError ? (

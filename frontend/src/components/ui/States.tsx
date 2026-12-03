@@ -21,9 +21,9 @@ export function Skeleton({ className }: { className?: string }) {
 
 export function TableSkeleton({ rows = 5, columns = 5 }: { rows?: number; columns?: number }) {
   return (
-    <div className="space-y-3 p-5">
+    <div role="status" aria-label="Loading table" className="space-y-3 p-5">
       {Array.from({ length: rows }).map((_, rowIndex) => (
-        <div key={rowIndex} className="grid gap-3" style={{ gridTemplateColumns: `repeat(${columns}, 1fr)` }}>
+        <div key={rowIndex} aria-hidden="true" className="grid gap-3" style={{ gridTemplateColumns: `repeat(${columns}, 1fr)` }}>
           {Array.from({ length: columns }).map((__, colIndex) => (
             <Skeleton key={colIndex} className="h-5" />
           ))}
@@ -50,7 +50,7 @@ export function EmptyState({
         {icon ?? <Inbox className="h-5 w-5" />}
       </div>
       <h3 className="text-sm font-semibold text-slate-900">{title}</h3>
-      {description ? <p className="mt-1 max-w-md text-xs text-slate-500">{description}</p> : null}
+      {description ? <p className="mt-1 max-w-md text-sm leading-6 text-slate-600">{description}</p> : null}
       {action ? <div className="mt-4">{action}</div> : null}
     </div>
   );
@@ -71,7 +71,7 @@ export function ErrorState({
         <AlertCircle className="h-5 w-5" />
       </div>
       <h3 className="text-sm font-semibold text-slate-900">{title}</h3>
-      <p className="mt-1 max-w-md text-xs text-slate-500">{message}</p>
+      <p className="mt-1 max-w-md text-sm leading-6 text-slate-600">{message}</p>
       {onRetry ? (
         <Button
           variant="outline"
