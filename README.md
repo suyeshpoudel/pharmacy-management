@@ -69,6 +69,10 @@ npm run dev
 
 The dashboard runs at `http://127.0.0.1:5173` and expects the backend at `http://127.0.0.1:8000/api`.
 
+## Continuous integration
+
+GitHub Actions runs frontend build, lint and unit tests, plus Django checks, migration checks and the backend test suite against an isolated PostgreSQL service on pushes and pull requests.
+
 ## Demo Roles
 
 | Role | Demo user | Access |
