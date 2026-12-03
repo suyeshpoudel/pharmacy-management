@@ -84,6 +84,27 @@ class IdempotentBillingApiTests(APITestCase):
         self.assertEqual(record.status, IdempotencyRecord.Status.COMPLETED)
         self.assertEqual(record.invoice_id, SaleInvoice.objects.get().id)
 
+    def test_mixed_batch_prices_replayed_after_a_lost_response(self):
+        self.batch.quantity = 2
+        self.batch.price = Decimal('1.25')
+        self.batch.save(update_fields=['quantity', 'price'])
+        later = MedicineBatch.objects.create(
+            medicine=self.medicine, branch=self.branch, batch_number='A-002',
+            expiry_date=timezone.localdate() + timedelta(days=120),
+            quantity=4, price=Decimal('3.50'),
+        )
+        self.client.force_authenticate(user=self.staff)
+        first = self.sell('mixed-price-retry', quantity=3)
+        self.assertEqual(first.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(Decimal(first.data['subtotal']), Decimal('6.00'))
+        replay = self.sell('mixed-price-retry', quantity=3)
+        self.assertEqual(replay.status_code, status.HTTP_200_OK)
+        self.assertEqual(replay.data['id'], first.data['id'])
+        self.batch.refresh_from_db()
+        later.refresh_from_db()
+        self.assertEqual((self.batch.quantity, later.quantity), (0, 3))
+        self.assertEqual(SaleInvoice.objects.count(), 1)
+
     def test_replay_does_not_require_remaining_stock(self):
         self.client.force_authenticate(user=self.staff)
         first = self.sell('checkout-full', quantity=10)

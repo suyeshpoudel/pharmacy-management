@@ -26,21 +26,15 @@ import { useAllBranches, useAllMedicines } from '../../hooks/useReferenceData';
 import { extractApiError, formatCurrency, formatDateTime } from '../../lib/format';
 import type { Medicine, SaleInvoice } from '../../types';
 import { useAuth } from '../auth/useAuth';
+import { estimateLine, groupSaleStock } from './estimate';
 
 interface CartLine {
   medicineId: number;
   name: string;
   sku: string;
-  unitPrice: number;
   quantity: number;
-  available: number;
 }
 
-interface Availability {
-  quantity: number;
-  price: number;
-  batchCount: number;
-}
 
 export function SalesPage() {
   const { user } = useAuth();
@@ -62,6 +56,8 @@ export function SalesPage() {
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
   const [successInvoice, setSuccessInvoice] = useState<SaleInvoice | null>(null);
+  const [submittedEstimate, setSubmittedEstimate] = useState<number | null>(null);
+  const estimateAtSubmission = useRef<number | null>(null);
 
   const batchesQuery = useQuery({
     queryKey: ['inventory', 'batches', 'pos', branchId],
@@ -76,21 +72,7 @@ export function SalesPage() {
     enabled: Boolean(branchId),
   });
 
-  const availability = useMemo(() => {
-    const map = new Map<number, Availability>();
-    for (const batch of batchesQuery.data ?? []) {
-      if (batch.quantity <= 0) continue;
-      const existing = map.get(batch.medicine);
-      const price = Number(batch.effective_price);
-      if (existing) {
-        existing.quantity += batch.quantity;
-        existing.batchCount += 1;
-      } else {
-        map.set(batch.medicine, { quantity: batch.quantity, price, batchCount: 1 });
-      }
-    }
-    return map;
-  }, [batchesQuery.data]);
+  const availability = useMemo(() => groupSaleStock(batchesQuery.data ?? []), [batchesQuery.data]);
 
   const results = useMemo(() => {
     const term = search.trim().toLowerCase();
@@ -106,7 +88,9 @@ export function SalesPage() {
     return filtered.slice(0, 60);
   }, [medicinesQuery.data, search]);
 
-  const subtotal = cart.reduce((sum, line) => sum + line.unitPrice * line.quantity, 0);
+  const estimates = cart.map((line) => estimateLine(availability.get(line.medicineId), line.quantity));
+  const stockChanged = estimates.some((estimate) => !estimate.complete);
+  const subtotal = estimates.reduce((sum, estimate) => sum + estimate.cents, 0) / 100;
   const discountAmount = Math.max(Number(discount) || 0, 0);
   const discountInvalid = discount.trim() !== '' && (!Number.isFinite(Number(discount)) || Number(discount) < 0 || !/^\d+(\.\d{1,2})?$/.test(discount));
   const discountExceedsSubtotal = discountAmount > subtotal;
@@ -121,6 +105,7 @@ export function SalesPage() {
         discount_amount: discountAmount.toFixed(2),
         items: cart.map((line) => ({ medicine: line.medicineId, quantity: line.quantity })),
       };
+      estimateAtSubmission.current = Math.max(total, 0);
       const fingerprint = JSON.stringify(payload);
       if (saleAttempt.current?.payload !== fingerprint) {
         saleAttempt.current = { payload: fingerprint, key: crypto.randomUUID() };
@@ -131,6 +116,7 @@ export function SalesPage() {
       toast.success(`Sale completed — ${invoice.invoice_number}`);
       saleAttempt.current = null;
       setSuccessInvoice(invoice);
+      setSubmittedEstimate(estimateAtSubmission.current);
       setCart([]);
       setDiscount('0');
       setCustomerName('');
@@ -161,9 +147,7 @@ export function SalesPage() {
           medicineId: medicine.id,
           name: medicine.name,
           sku: medicine.sku,
-          unitPrice: stock.price,
           quantity: 1,
-          available: stock.quantity,
         },
       ];
     });
@@ -176,7 +160,7 @@ export function SalesPage() {
           if (line.medicineId !== medicineId) return line;
           const next = line.quantity + delta;
           if (next < 1) return line;
-          if (next > line.available) return line;
+          if (next > (availability.get(medicineId)?.quantity ?? 0)) return line;
           return { ...line, quantity: next };
         })
         .filter((line) => line.quantity > 0)
@@ -204,7 +188,9 @@ export function SalesPage() {
     Boolean(branchId) &&
     cart.length > 0 &&
     !discountInvalid &&
-    !discountExceedsSubtotal &&
+    !stockChanged &&
+    !batchesQuery.isError &&
+    !batchesQuery.isLoading &&
     !saleMutation.isPending;
 
   if (successInvoice) {
@@ -220,12 +206,15 @@ export function SalesPage() {
             <div className="flex h-12 w-12 items-center justify-center rounded-full bg-emerald-50 text-emerald-600">
               <CheckCircle2 className="h-6 w-6" />
             </div>
-            <h2 className="mt-3 text-lg font-semibold text-slate-900">Payment recorded</h2>
+            <h2 className="mt-3 text-lg font-semibold text-slate-900">Sale recorded</h2>
             <p className="mt-1 text-sm text-slate-500">
               Invoice {successInvoice.invoice_number} · {formatDateTime(successInvoice.created_at)}
             </p>
           </div>
           <CardContent className="space-y-4">
+            {submittedEstimate !== null && Math.round(submittedEstimate * 100) !== Math.round(Number(successInvoice.total_amount) * 100) ? (
+              <div role="status" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">The final total differs from the estimate of {formatCurrency(submittedEstimate)} because stock or batch prices changed. The invoice total is {formatCurrency(successInvoice.total_amount)}.</div>
+            ) : null}
             <div className="grid gap-3 text-sm sm:grid-cols-2">
               <div>
                 <p className="text-[11px] uppercase tracking-wide text-slate-500">Branch</p>
@@ -271,7 +260,7 @@ export function SalesPage() {
                 <span>-{formatCurrency(successInvoice.discount_amount)}</span>
               </div>
               <div className="flex justify-between text-base font-semibold text-slate-900">
-                <span>Total paid</span>
+                <span>Invoice total</span>
                 <span>{formatCurrency(successInvoice.total_amount)}</span>
               </div>
             </div>
@@ -405,7 +394,7 @@ export function SalesPage() {
                       <div className="flex shrink-0 items-center gap-3">
                         <div className="text-right">
                           <p className="text-xs font-semibold text-slate-900">
-                            {formatCurrency(stock?.price ?? medicine.price)}
+                            {stock ? `${formatCurrency(stock.batches[0].priceCents / 100)} next batch` : formatCurrency(medicine.price)}
                           </p>
                           <p
                             className={
@@ -443,7 +432,7 @@ export function SalesPage() {
             <CardHeader
               title="Current sale"
               description={`${cart.reduce((sum, line) => sum + line.quantity, 0)} item(s) in cart`}
-              actions={<Badge tone="emerald">{formatCurrency(total)}</Badge>}
+              actions={<Badge tone="emerald">{formatCurrency(Math.max(total, 0))}</Badge>}
             />
             <CardContent className="space-y-3">
               {cart.length === 0 ? (
@@ -452,13 +441,13 @@ export function SalesPage() {
                 </div>
               ) : (
                 <ul className="space-y-2">
-                  {cart.map((line) => (
+                  {cart.map((line, index) => (
                     <li key={line.medicineId} className="rounded-lg border border-slate-200 px-3 py-2">
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
                           <p className="truncate text-xs font-semibold text-slate-900">{line.name}</p>
                           <p className="text-[11px] text-slate-500">
-                            {formatCurrency(line.unitPrice)} each · {line.available} available
+                            {estimates[index].mixedPrices ? 'Multiple batch prices' : `${formatCurrency((availability.get(line.medicineId)?.batches[0]?.priceCents ?? 0) / 100)} each`} · {availability.get(line.medicineId)?.quantity ?? 0} available
                           </p>
                         </div>
                         <button
@@ -489,14 +478,14 @@ export function SalesPage() {
                             type="button"
                             onClick={() => updateQuantity(line.medicineId, 1)}
                             className="flex h-7 w-7 items-center justify-center rounded-md border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-40"
-                            disabled={line.quantity >= line.available || saleMutation.isPending}
+                            disabled={line.quantity >= (availability.get(line.medicineId)?.quantity ?? 0) || saleMutation.isPending}
                             aria-label={`Increase quantity of ${line.name}`}
                           >
                             <Plus className="h-3.5 w-3.5" />
                           </button>
                         </div>
                         <span className="text-xs font-semibold text-slate-900">
-                          {formatCurrency(line.unitPrice * line.quantity)}
+                          {estimates[index].complete ? formatCurrency(estimates[index].cents / 100) : 'Stock changed'}
                         </span>
                       </div>
                     </li>
@@ -528,7 +517,8 @@ export function SalesPage() {
               <FormField
                 label="Discount"
                 htmlFor="sale-discount"
-                error={discountInvalid ? 'Enter a non-negative amount with up to two decimal places.' : discountExceedsSubtotal ? 'Discount cannot exceed the subtotal.' : undefined}
+                error={discountInvalid ? 'Enter a non-negative amount with up to two decimal places.' : undefined}
+                hint={discountExceedsSubtotal ? 'Discount exceeds the estimate. The final subtotal will be checked at checkout.' : undefined}
               >
                 <Input
                   id="sale-discount"
@@ -556,6 +546,7 @@ export function SalesPage() {
                 </div>
               </div>
 
+              {stockChanged ? <p role="alert" className="rounded-lg bg-amber-50 p-3 text-xs text-amber-900">Stock has changed. Adjust the affected quantities or remove the items before confirming.</p> : null}
               <Button
                 className="w-full"
                 disabled={!canCheckout}
@@ -566,7 +557,7 @@ export function SalesPage() {
                 Confirm sale
               </Button>
               <p className="text-center text-[10px] text-slate-400">
-                Final prices may vary by batch. Stock and totals are confirmed at checkout.
+                Estimates use available batches. Stock and prices are confirmed when the sale is recorded.
               </p>
             </CardContent>
           </Card>

@@ -37,6 +37,7 @@ The Vite dev server also proxies `/api` requests to `http://127.0.0.1:8000` when
 ```bash
 npm run dev      # Start the Vite dev server
 npm run build    # Type-check and build for production
+npm test         # Run unit tests (Node.js 22.6 or newer)
 npm run lint     # Run oxlint
 npm run preview  # Preview the production build
 ```
