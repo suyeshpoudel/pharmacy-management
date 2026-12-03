@@ -1,6 +1,9 @@
 from django.contrib.auth import get_user_model
 from rest_framework import serializers
-from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
+from rest_framework_simplejwt.serializers import TokenObtainPairSerializer, TokenRefreshSerializer
+from rest_framework_simplejwt.exceptions import TokenError
+from rest_framework_simplejwt.settings import api_settings
+from rest_framework_simplejwt.utils import get_md5_hash_password
 
 from branches.models import Branch
 from branches.serializers import BranchSerializer
@@ -148,6 +151,21 @@ class CustomTokenObtainPairSerializer(TokenObtainPairSerializer):
         return data
 
 
+class PasswordBoundTokenRefreshSerializer(TokenRefreshSerializer):
+    """Reject refresh tokens issued before a password change or rollout."""
+
+    def validate(self, attrs):
+        refresh = self.token_class(attrs['refresh'])
+        user_id = refresh.get(api_settings.USER_ID_CLAIM)
+        try:
+            user = User.objects.get(**{api_settings.USER_ID_FIELD: user_id})
+        except (User.DoesNotExist, TypeError, ValueError):
+            raise TokenError('Invalid or expired refresh token.')
+        if refresh.get(api_settings.REVOKE_TOKEN_CLAIM) != get_md5_hash_password(user.password):
+            raise TokenError('Invalid or expired refresh token.')
+        return super().validate(attrs)
+
+
 class LogoutSerializer(serializers.Serializer):
     """Serializer for blacklisting a refresh token on logout."""
 
@@ -214,8 +232,8 @@ class RoleChangeRequestSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = RoleChangeRequest
-        fields = ('id', 'username', 'current_role', 'requested_role', 'reason', 'status', 'created_at', 'reviewed_at', 'reviewed_by_username')
-        read_only_fields = ('id', 'username', 'current_role', 'status', 'created_at', 'reviewed_at', 'reviewed_by_username')
+        fields = ('id', 'username', 'current_role', 'original_role', 'requested_role', 'reason', 'status', 'created_at', 'reviewed_at', 'reviewed_by_username')
+        read_only_fields = ('id', 'username', 'current_role', 'original_role', 'status', 'created_at', 'reviewed_at', 'reviewed_by_username')
 
     def validate_requested_role(self, value):
         if value == self.context['request'].user.role:

@@ -33,7 +33,7 @@ from .serializers import (
     PasswordResetConfirmSerializer,
     PasswordResetRequestSerializer,
     UserCreateUpdateSerializer,
-    UserSerializer,
+    UserSerializer, PasswordBoundTokenRefreshSerializer,
     ProfileUsernameSerializer, ChangePasswordSerializer, RoleChangeRequestSerializer,
 )
 from .models import RoleChangeRequest
@@ -54,9 +54,10 @@ class LoginView(TokenObtainPairView):
 
 @extend_schema(tags=['Authentication'], summary='Refresh JWT access token')
 class RefreshTokenView(TokenRefreshView):
-    """Refresh an expired access token using a valid refresh token."""
+    """Refresh only tokens bound to the current password."""
 
     permission_classes = [permissions.AllowAny]
+    serializer_class = PasswordBoundTokenRefreshSerializer
 
 
 @extend_schema(
@@ -265,9 +266,24 @@ class RoleChangeRequestListView(APIView):
                 return Response({'detail': 'You already have a pending role request.'}, status=400)
             if serializer.validated_data['requested_role'] == user.role:
                 return Response({'detail': 'Choose a role different from your current role.'}, status=400)
-            item = serializer.save(user=user)
+            item = serializer.save(user=user, original_role=user.role)
             record_audit(actor=user, action=AuditLog.Action.CREATE, instance=item, after=model_snapshot(item), reason='Role change requested', request=request)
         return Response(RoleChangeRequestSerializer(item).data, status=201)
+
+
+class RoleChangeRequestCancelView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request, pk):
+        with transaction.atomic():
+            item = generics.get_object_or_404(RoleChangeRequest.objects.select_for_update(), pk=pk, user=request.user)
+            if item.status != RoleChangeRequest.Status.PENDING:
+                return Response({'detail': 'Only pending requests can be cancelled.'}, status=400)
+            before = model_snapshot(item)
+            item.status = RoleChangeRequest.Status.CANCELLED
+            item.save(update_fields=['status'])
+            record_audit(actor=request.user, action=AuditLog.Action.UPDATE, instance=item, before=before, after=model_snapshot(item), reason='Role change request cancelled', request=request)
+        return Response(RoleChangeRequestSerializer(item).data)
 
 
 class RoleChangeRequestReviewView(APIView):
@@ -287,6 +303,8 @@ class RoleChangeRequestReviewView(APIView):
                 return Response({'detail': 'This request has already been reviewed.'}, status=400)
             user = User.objects.select_for_update().get(pk=item.user_id)
             if decision == 'approve':
+                if item.original_role is None or item.original_role != user.role:
+                    return Response({'detail': 'The user’s role has changed since this request. Reject it and ask for a new request.'}, status=409)
                 if item.requested_role != User.Role.SUPER_ADMIN and not user.branches.exists():
                     return Response({'detail': 'Assign the user to a branch before approving this role.'}, status=400)
                 if user.is_superuser and item.requested_role != User.Role.SUPER_ADMIN:

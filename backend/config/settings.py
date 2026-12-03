@@ -176,6 +176,8 @@ DEFAULT_FROM_EMAIL = os.getenv('DEFAULT_FROM_EMAIL', 'noreply@pharmacy.local')
 PASSWORD_RESET_TIMEOUT = int(os.getenv('PASSWORD_RESET_TIMEOUT_SECONDS', '259200'))
 
 SIMPLE_JWT = {
+    # Invalidate access tokens when the user's password hash changes.
+    'CHECK_REVOKE_TOKEN': True,
     'ACCESS_TOKEN_LIFETIME': timedelta(
         minutes=int(os.getenv('ACCESS_TOKEN_LIFETIME_MINUTES', '60'))
     ),

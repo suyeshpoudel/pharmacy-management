@@ -66,7 +66,7 @@ Clients send an `Idempotency-Key` header (a body `idempotency_key` is still acce
 
 ### 3. Security and branch isolation
 
-- JWT access/refresh tokens, refresh rotation, logout blacklisting, and `last_login` updates.
+- JWT access/refresh tokens, refresh rotation, logout blacklisting, and `last_login` updates. Password changes invalidate existing access and refresh tokens. Enabling password-bound tokens signs out sessions issued before this change; users must sign in again.
 - Roles: `SUPER_ADMIN`, `BRANCH_ADMIN`, `STAFF`.
 - Super Admin sees all branches. Branch Admin and Staff are restricted to assigned branches through both queryset scoping and object-level permissions.
 - Invoice, batch, stock-movement, user, and audit querysets are branch scoped server-side. Frontend restrictions are never treated as a security boundary.

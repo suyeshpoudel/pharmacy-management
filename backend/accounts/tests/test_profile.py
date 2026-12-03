@@ -62,3 +62,39 @@ class ProfileTests(APITestCase):
         self.client.force_authenticate(self.admin)
         item = RoleChangeRequest.objects.create(user=self.admin, requested_role=User.Role.STAFF, reason='Change')
         self.assertEqual(self.client.post(reverse('role-request-review', args=[item.pk]), {'decision': 'approve'}, format='json').status_code, 403)
+
+    def test_cancel_request_is_owner_only_and_allows_another_request(self):
+        response = self.client.post(reverse('role-requests'), {'requested_role': 'BRANCH_ADMIN', 'reason': 'Manage branch'}, format='json')
+        item_id = response.data['id']
+        url = reverse('role-request-cancel', args=[item_id])
+        self.client.force_authenticate(self.admin)
+        self.assertEqual(self.client.post(url).status_code, 404)
+        self.client.force_authenticate(self.staff)
+        self.assertEqual(self.client.post(url).status_code, 200)
+        self.assertEqual(self.client.post(url).status_code, 400)
+        self.assertEqual(self.client.post(reverse('role-requests'), {'requested_role': 'BRANCH_ADMIN', 'reason': 'Try again'}, format='json').status_code, 201)
+
+    def test_stale_role_request_cannot_be_approved(self):
+        response = self.client.post(reverse('role-requests'), {'requested_role': 'SUPER_ADMIN', 'reason': 'More access'}, format='json')
+        self.staff.role = User.Role.BRANCH_ADMIN
+        self.staff.save(update_fields=['role'])
+        self.client.force_authenticate(self.admin)
+        url = reverse('role-request-review', args=[response.data['id']])
+        self.assertEqual(self.client.post(url, {'decision': 'approve'}, format='json').status_code, 409)
+        self.staff.refresh_from_db()
+        self.assertEqual(self.staff.role, User.Role.BRANCH_ADMIN)
+        self.assertEqual(self.client.post(url, {'decision': 'reject'}, format='json').status_code, 200)
+
+    def test_review_requires_branch_for_non_super_admin_and_records_audit(self):
+        from audit.models import AuditLog
+
+        response = self.client.post(reverse('role-requests'), {'requested_role': 'BRANCH_ADMIN', 'reason': 'Manage branch'}, format='json')
+        item_id = response.data['id']
+        self.staff.branches.clear()
+        self.client.force_authenticate(self.admin)
+        review = reverse('role-request-review', args=[item_id])
+        self.assertEqual(self.client.post(review, {'decision': 'approve'}, format='json').status_code, 400)
+        self.staff.branches.add(self.branch)
+        self.assertEqual(self.client.post(review, {'decision': 'approve'}, format='json').status_code, 200)
+        self.assertTrue(AuditLog.objects.filter(model_name='accounts.RoleChangeRequest', object_id=str(item_id), reason='Role change request reviewed').exists())
+        self.assertTrue(AuditLog.objects.filter(model_name='accounts.User', object_id=str(self.staff.pk), reason='Role change request approved').exists())

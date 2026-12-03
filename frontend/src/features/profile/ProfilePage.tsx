@@ -15,7 +15,7 @@ import { isSuperAdmin, roleLabel, userDisplayName, userInitials } from '../../li
 import type { UserRole } from '../../types';
 import { useAuth } from '../auth/useAuth';
 
-type RoleRequest = { id: number; username: string; current_role: UserRole; requested_role: UserRole; reason: string; status: 'PENDING' | 'APPROVED' | 'REJECTED'; created_at: string; reviewed_at: string | null; reviewed_by_username: string | null };
+type RoleRequest = { id: number; username: string; current_role: UserRole; requested_role: UserRole; reason: string; status: 'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELLED'; created_at: string; reviewed_at: string | null; reviewed_by_username: string | null };
 const roles: UserRole[] = ['STAFF', 'BRANCH_ADMIN', 'SUPER_ADMIN'];
 
 export function ProfilePage() {
@@ -31,6 +31,7 @@ export function ProfilePage() {
   const [requestedRole, setRequestedRole] = useState('');
   const [reason, setReason] = useState('');
   const [error, setError] = useState('');
+  const [cancelTarget, setCancelTarget] = useState<RoleRequest | null>(null);
   const [reviewTarget, setReviewTarget] = useState<{ item: RoleRequest; decision: 'approve' | 'reject' } | null>(null);
   const requests = useQuery({ queryKey: ['role-requests', 'mine'], queryFn: async () => (await apiClient.get<RoleRequest[]>('/role-requests/')).data });
   const reviews = useQuery({ queryKey: ['role-requests', 'pending'], enabled: isSuperAdmin(user), queryFn: async () => (await apiClient.get<RoleRequest[]>('/role-requests/?review=pending')).data });
@@ -51,6 +52,11 @@ export function ProfilePage() {
     mutationFn: () => apiClient.post('/role-requests/', { requested_role: requestedRole, reason: reason.trim() }),
     onSuccess: () => { setReason(''); setRequestedRole(''); void queryClient.invalidateQueries({ queryKey: ['role-requests'] }); toast.success('Role change request submitted.'); },
     onError: handleError,
+  });
+  const cancelMutation = useMutation({
+    mutationFn: (id: number) => apiClient.post(`/role-requests/${id}/cancel/`),
+    onSuccess: () => { setCancelTarget(null); void queryClient.invalidateQueries({ queryKey: ['role-requests'] }); toast.success('Request cancelled.'); },
+    onError: (err) => { setCancelTarget(null); handleError(err); },
   });
   const reviewMutation = useMutation({
     mutationFn: ({ id, decision }: { id: number; decision: 'approve' | 'reject' }) => apiClient.post(`/role-requests/${id}/review/`, { decision }),
@@ -90,13 +96,14 @@ export function ProfilePage() {
             <FormField label="Reason" htmlFor="role-reason" required><Textarea id="role-reason" value={reason} onChange={(e) => setReason(e.target.value)} required maxLength={1000} placeholder="Explain why you need this role" /></FormField>
             <Button type="submit" loading={requestMutation.isPending} disabled={!reason.trim()}>Submit request</Button>
           </form>}
-          {requests.data?.length ? <div className="mt-5 border-t border-slate-100 pt-4"><h3 className="text-sm font-semibold">Your requests</h3><ul className="mt-2 space-y-2">{requests.data.map((item) => <li key={item.id} className="rounded-lg bg-slate-50 p-3 text-sm"><span className="font-medium">{roleLabel(item.requested_role)}</span><span className="text-slate-500"> · {item.status.toLowerCase()} · {formatDateTime(item.created_at)}</span></li>)}</ul></div> : null}
+          {requests.data?.length ? <div className="mt-5 border-t border-slate-100 pt-4"><h3 className="text-sm font-semibold">Your requests</h3><ul className="mt-2 space-y-2">{requests.data.map((item) => <li key={item.id} className="rounded-lg bg-slate-50 p-3 text-sm"><span className="font-medium">{roleLabel(item.requested_role)}</span><span className="text-slate-500"> · {item.status.toLowerCase()} · {formatDateTime(item.created_at)}</span>{item.status === 'PENDING' ? <button type="button" className="ml-2 font-medium text-emerald-700 hover:underline" onClick={() => setCancelTarget(item)}>Cancel request</button> : null}</li>)}</ul></div> : null}
         </>}
       </CardContent></Card>
       {isSuperAdmin(user) ? <Card><CardHeader title="Role requests to review" description="Only super administrators can approve or reject these requests." /><CardContent>
         {reviews.isLoading ? <p className="text-sm text-slate-500">Loading requests…</p> : reviews.isError ? <p role="alert" className="text-sm text-rose-700">Could not load requests. <button type="button" className="underline" onClick={() => void reviews.refetch()}>Try again</button></p> : !reviews.data?.length ? <p className="text-sm text-slate-500">No requests awaiting review.</p> : <ul className="space-y-3">{reviews.data.map((item) => <li key={item.id} className="rounded-lg border border-slate-200 p-3"><p className="text-sm font-semibold">{item.username}: {roleLabel(item.current_role)} → {roleLabel(item.requested_role)}</p><p className="mt-1 whitespace-pre-wrap break-words text-sm text-slate-600">{item.reason}</p><p className="mt-1 text-xs text-slate-500">Requested {formatDateTime(item.created_at)}</p><div className="mt-3 flex gap-2"><Button size="sm" loading={reviewMutation.isPending} onClick={() => setReviewTarget({ item, decision: 'approve' })}>Approve</Button><Button size="sm" variant="outline" disabled={reviewMutation.isPending} onClick={() => setReviewTarget({ item, decision: 'reject' })}>Reject</Button></div></li>)}</ul>}
       </CardContent></Card> : null}
     </div>
+    <ConfirmDialog open={cancelTarget !== null} title="Cancel role request?" message="Your current access will remain unchanged. You can submit another request later." confirmLabel="Cancel request" loading={cancelMutation.isPending} onCancel={() => setCancelTarget(null)} onConfirm={() => { if (cancelTarget) { setError(''); cancelMutation.mutate(cancelTarget.id); } }} />
     <ConfirmDialog open={reviewTarget !== null} title={reviewTarget?.decision === 'approve' ? 'Approve role change?' : 'Reject role change?'} message={reviewTarget ? `${reviewTarget.decision === 'approve' ? 'Approve' : 'Reject'} ${reviewTarget.item.username}’s request for ${roleLabel(reviewTarget.item.requested_role)}?${reviewTarget.decision === 'approve' ? ' Their access will change immediately.' : ''}` : ''} confirmLabel={reviewTarget?.decision === 'approve' ? 'Approve request' : 'Reject request'} loading={reviewMutation.isPending} onCancel={() => setReviewTarget(null)} onConfirm={() => { if (reviewTarget) { setError(''); reviewMutation.mutate({ id: reviewTarget.item.id, decision: reviewTarget.decision }); } }} />
   </div>;
 }

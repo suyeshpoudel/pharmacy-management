@@ -70,8 +70,10 @@ class RoleChangeRequest(models.Model):
         PENDING = 'PENDING', 'Pending'
         APPROVED = 'APPROVED', 'Approved'
         REJECTED = 'REJECTED', 'Rejected'
+        CANCELLED = 'CANCELLED', 'Cancelled'
 
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='role_change_requests')
+    original_role = models.CharField(max_length=20, choices=User.Role.choices, null=True)
     requested_role = models.CharField(max_length=20, choices=User.Role.choices)
     reason = models.TextField(max_length=1000)
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.PENDING)
