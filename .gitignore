@@ -8,7 +8,7 @@ __pycache__/
 *.log
 htmlcov/
 .coverage
-/docs
+/docs/*
 
 node_modules/
 dist/

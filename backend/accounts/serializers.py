@@ -166,3 +166,58 @@ class PasswordResetConfirmSerializer(serializers.Serializer):
     uid = serializers.CharField()
     token = serializers.CharField()
     new_password = serializers.CharField(write_only=True, min_length=8)
+
+
+class ProfileUsernameSerializer(serializers.ModelSerializer):
+    current_password = serializers.CharField(write_only=True, trim_whitespace=False)
+
+    class Meta:
+        model = User
+        fields = ('username', 'current_password')
+
+    def validate_current_password(self, value):
+        if not self.context['request'].user.check_password(value):
+            raise serializers.ValidationError('Current password is incorrect.')
+        return value
+
+    def update(self, instance, validated_data):
+        validated_data.pop('current_password')
+        return super().update(instance, validated_data)
+
+
+class ChangePasswordSerializer(serializers.Serializer):
+    current_password = serializers.CharField(write_only=True, trim_whitespace=False)
+    new_password = serializers.CharField(write_only=True, trim_whitespace=False)
+
+    def validate_current_password(self, value):
+        if not self.context['request'].user.check_password(value):
+            raise serializers.ValidationError('Current password is incorrect.')
+        return value
+
+    def validate_new_password(self, value):
+        from django.contrib.auth.password_validation import validate_password
+        from django.core.exceptions import ValidationError as DjangoValidationError
+        try:
+            validate_password(value, user=self.context['request'].user)
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError(exc.messages)
+        return value
+
+
+from .models import RoleChangeRequest
+
+
+class RoleChangeRequestSerializer(serializers.ModelSerializer):
+    username = serializers.CharField(source='user.username', read_only=True)
+    current_role = serializers.CharField(source='user.role', read_only=True)
+    reviewed_by_username = serializers.CharField(source='reviewed_by.username', read_only=True, default=None)
+
+    class Meta:
+        model = RoleChangeRequest
+        fields = ('id', 'username', 'current_role', 'requested_role', 'reason', 'status', 'created_at', 'reviewed_at', 'reviewed_by_username')
+        read_only_fields = ('id', 'username', 'current_role', 'status', 'created_at', 'reviewed_at', 'reviewed_by_username')
+
+    def validate_requested_role(self, value):
+        if value == self.context['request'].user.role:
+            raise serializers.ValidationError('Choose a role different from your current role.')
+        return value

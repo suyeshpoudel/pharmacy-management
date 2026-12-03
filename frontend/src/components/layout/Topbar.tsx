@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { RefObject } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { ChevronDown, Menu, Settings, LogOut } from 'lucide-react';
+import { ChevronDown, Menu, Settings, LogOut, UserRound } from 'lucide-react';
 import { useAuth } from '../../features/auth/useAuth';
 import { cn } from '../../lib/cn';
 import { roleLabel, userDisplayName, userInitials } from '../../lib/permissions';
@@ -14,6 +14,7 @@ const titles: Array<{ prefix: string; title: string; exact?: boolean }> = [
   { prefix: '/invoices', title: 'Invoices' },
   { prefix: '/users', title: 'Users' },
   { prefix: '/settings', title: 'Settings' },
+  { prefix: '/profile', title: 'Profile' },
   { prefix: '/overview', title: 'Overview', exact: true },
 ];
 
@@ -123,6 +124,10 @@ export function Topbar({ onOpenMobile, mobileOpen, mobileTriggerRef }: TopbarPro
                 <p className="truncate text-xs font-semibold text-slate-900">{userDisplayName(user)}</p>
                 <p className="truncate text-[11px] text-slate-500">{user?.email}</p>
               </div>
+              <Link to="/profile" onClick={() => setMenuOpen(false)} className="flex items-center gap-2 px-3 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900">
+                <UserRound className="h-4 w-4 text-slate-400" />
+                My profile
+              </Link>
               <Link
                 to="/settings"
                 onClick={() => setMenuOpen(false)}

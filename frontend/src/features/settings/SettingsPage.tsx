@@ -1,4 +1,4 @@
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { Building2, KeyRound, LogOut, ShieldCheck, UserRound } from 'lucide-react';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
@@ -89,10 +89,10 @@ export function SettingsPage() {
               <div className="flex items-start gap-2">
                 <KeyRound className="mt-0.5 h-4 w-4 text-slate-400" />
                 <p className="text-xs text-slate-600">
-                  Password changes are managed by an administrator. The backend does not expose a
-                  self-service password endpoint.
+                  Manage your username and password from your profile.
                 </p>
               </div>
+              <Link to="/profile" className="shrink-0 text-xs font-semibold text-emerald-700 hover:underline">Open profile</Link>
             </div>
           </CardContent>
         </Card>

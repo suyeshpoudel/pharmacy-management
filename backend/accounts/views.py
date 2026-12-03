@@ -7,6 +7,7 @@ from django.contrib.auth.tokens import default_token_generator
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.mail import send_mail
 from django.db import transaction
+from django.utils import timezone
 from django.utils.encoding import force_bytes, force_str
 from django.utils.http import urlsafe_base64_decode, urlsafe_base64_encode
 from drf_spectacular.utils import extend_schema, extend_schema_view
@@ -17,6 +18,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.tokens import RefreshToken
+from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
 from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 
 from audit.mixins import AuditLogMixin
@@ -32,8 +34,10 @@ from .serializers import (
     PasswordResetRequestSerializer,
     UserCreateUpdateSerializer,
     UserSerializer,
+    ProfileUsernameSerializer, ChangePasswordSerializer, RoleChangeRequestSerializer,
 )
-from .throttles import LoginRateThrottle, PasswordResetRateThrottle
+from .models import RoleChangeRequest
+from .throttles import LoginRateThrottle, PasswordResetRateThrottle, ProfileCredentialThrottle
 
 User = get_user_model()
 logger = logging.getLogger(__name__)
@@ -201,6 +205,102 @@ class MeView(generics.RetrieveAPIView):
 
     def get_object(self):
         return self.request.user
+
+
+class ProfileUsernameView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+    throttle_classes = [ProfileCredentialThrottle]
+
+    @extend_schema(request=ProfileUsernameSerializer, responses=UserSerializer)
+    def patch(self, request):
+        serializer = ProfileUsernameSerializer(request.user, data=request.data, partial=True, context={'request': request})
+        serializer.is_valid(raise_exception=True)
+        if 'username' not in serializer.validated_data or 'current_password' not in serializer.validated_data:
+            return Response({'detail': 'Username and current password are required.'}, status=400)
+        before = model_snapshot(request.user)
+        with transaction.atomic():
+            user = serializer.save()
+            record_audit(actor=user, action=AuditLog.Action.UPDATE, instance=user, before=before, after=model_snapshot(user), reason='Username changed', request=request)
+        return Response(UserSerializer(user).data)
+
+
+class ChangePasswordView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+    throttle_classes = [ProfileCredentialThrottle]
+
+    @extend_schema(request=ChangePasswordSerializer, responses={200: None})
+    def post(self, request):
+        serializer = ChangePasswordSerializer(data=request.data, context={'request': request})
+        serializer.is_valid(raise_exception=True)
+        with transaction.atomic():
+            request.user.set_password(serializer.validated_data['new_password'])
+            request.user.save(update_fields=['password'])
+            for token in OutstandingToken.objects.filter(user=request.user):
+                BlacklistedToken.objects.get_or_create(token=token)
+            record_audit(actor=request.user, action=AuditLog.Action.UPDATE, instance=request.user, after={'password_changed': True}, reason='Password changed', request=request)
+        return Response({'detail': 'Password changed. Please sign in again.'})
+
+
+class RoleChangeRequestListView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    @extend_schema(responses=RoleChangeRequestSerializer(many=True))
+    def get(self, request):
+        queryset = RoleChangeRequest.objects.select_related('user', 'reviewed_by')
+        if request.query_params.get('review') == 'pending':
+            if not request.user.is_super_admin:
+                raise PermissionDenied('Only super administrators can review requests.')
+            queryset = queryset.filter(status=RoleChangeRequest.Status.PENDING).exclude(user=request.user)
+        else:
+            queryset = queryset.filter(user=request.user)
+        return Response(RoleChangeRequestSerializer(queryset, many=True).data)
+
+    @extend_schema(request=RoleChangeRequestSerializer, responses={201: RoleChangeRequestSerializer})
+    def post(self, request):
+        serializer = RoleChangeRequestSerializer(data=request.data, context={'request': request})
+        serializer.is_valid(raise_exception=True)
+        with transaction.atomic():
+            user = User.objects.select_for_update().get(pk=request.user.pk)
+            if RoleChangeRequest.objects.filter(user=user, status=RoleChangeRequest.Status.PENDING).exists():
+                return Response({'detail': 'You already have a pending role request.'}, status=400)
+            if serializer.validated_data['requested_role'] == user.role:
+                return Response({'detail': 'Choose a role different from your current role.'}, status=400)
+            item = serializer.save(user=user)
+            record_audit(actor=user, action=AuditLog.Action.CREATE, instance=item, after=model_snapshot(item), reason='Role change requested', request=request)
+        return Response(RoleChangeRequestSerializer(item).data, status=201)
+
+
+class RoleChangeRequestReviewView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request, pk):
+        if not request.user.is_super_admin:
+            raise PermissionDenied('Only super administrators can review requests.')
+        decision = request.data.get('decision')
+        if decision not in ('approve', 'reject'):
+            return Response({'detail': 'Choose approve or reject.'}, status=400)
+        with transaction.atomic():
+            item = generics.get_object_or_404(RoleChangeRequest.objects.select_for_update(), pk=pk)
+            if item.user_id == request.user.pk:
+                raise PermissionDenied('You cannot review your own request.')
+            if item.status != RoleChangeRequest.Status.PENDING:
+                return Response({'detail': 'This request has already been reviewed.'}, status=400)
+            user = User.objects.select_for_update().get(pk=item.user_id)
+            if decision == 'approve':
+                if item.requested_role != User.Role.SUPER_ADMIN and not user.branches.exists():
+                    return Response({'detail': 'Assign the user to a branch before approving this role.'}, status=400)
+                if user.is_superuser and item.requested_role != User.Role.SUPER_ADMIN:
+                    return Response({'detail': 'Django superusers cannot be changed to this role here.'}, status=400)
+                before = model_snapshot(user)
+                user.role = item.requested_role
+                user.save(update_fields=['role'])
+                record_audit(actor=request.user, action=AuditLog.Action.UPDATE, instance=user, before=before, after=model_snapshot(user), reason='Role change request approved', request=request)
+            item.status = RoleChangeRequest.Status.APPROVED if decision == 'approve' else RoleChangeRequest.Status.REJECTED
+            item.reviewed_by = request.user
+            item.reviewed_at = timezone.now()
+            item.save(update_fields=['status', 'reviewed_by', 'reviewed_at'])
+            record_audit(actor=request.user, action=AuditLog.Action.UPDATE, instance=item, after=model_snapshot(item), reason='Role change request reviewed', request=request)
+        return Response(RoleChangeRequestSerializer(item).data)
 
 
 @extend_schema_view(

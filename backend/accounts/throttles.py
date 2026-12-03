@@ -17,3 +17,9 @@ class PasswordResetRateThrottle(AnonRateThrottle):
     """Limit password reset requests per client IP."""
 
     scope = 'password_reset'
+
+
+class ProfileCredentialThrottle(UserRateThrottle):
+    """Limit repeated attempts to confirm the current password."""
+
+    scope = 'profile_credentials'

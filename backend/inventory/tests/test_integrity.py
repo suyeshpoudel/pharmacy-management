@@ -11,8 +11,8 @@ from rest_framework.exceptions import ValidationError
 from branches.models import Branch
 from sales.services import create_sale_invoice
 
-from .models import Medicine, MedicineBatch, StockMovement
-from .services import adjust_batch_stock, create_batch_with_stock
+from inventory.models import Medicine, MedicineBatch, StockMovement
+from inventory.services import adjust_batch_stock, create_batch_with_stock
 
 User = get_user_model()
 

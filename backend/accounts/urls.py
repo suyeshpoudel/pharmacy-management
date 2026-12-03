@@ -8,7 +8,7 @@ from .views import (
     PasswordResetConfirmView,
     PasswordResetRequestView,
     RefreshTokenView,
-    UserViewSet,
+    UserViewSet, ProfileUsernameView, ChangePasswordView, RoleChangeRequestListView, RoleChangeRequestReviewView,
 )
 
 router = DefaultRouter()
@@ -25,5 +25,9 @@ urlpatterns = [
         name='auth-password-reset-confirm',
     ),
     path('auth/me/', MeView.as_view(), name='auth-me'),
+    path('auth/me/username/', ProfileUsernameView.as_view(), name='profile-username'),
+    path('auth/me/password/', ChangePasswordView.as_view(), name='profile-password'),
+    path('role-requests/', RoleChangeRequestListView.as_view(), name='role-requests'),
+    path('role-requests/<int:pk>/review/', RoleChangeRequestReviewView.as_view(), name='role-request-review'),
     path('', include(router.urls)),
 ]

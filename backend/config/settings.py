@@ -133,6 +133,7 @@ THROTTLE_RATES = {
     'login': os.getenv('THROTTLE_LOGIN_RATE', '5/min'),
     'billing': os.getenv('THROTTLE_BILLING_RATE', '30/min'),
     'password_reset': os.getenv('THROTTLE_PASSWORD_RESET_RATE', '3/hour'),
+    'profile_credentials': os.getenv('THROTTLE_PROFILE_CREDENTIALS_RATE', '10/min'),
 }
 
 REST_FRAMEWORK = {

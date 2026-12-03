@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ban, CheckCircle2, Pencil, Search, Trash2, UserPlus, Users } from 'lucide-react';
 import { usersApi } from '../../api/users';
@@ -114,9 +115,10 @@ export function UsersPage() {
         title="Users"
         description="Manage team accounts, roles, and branch access. Backend permissions remain authoritative."
         actions={
-          <Button leftIcon={<UserPlus className="h-4 w-4" />} onClick={openCreate}>
-            Create user
-          </Button>
+          <>
+            {superAdmin ? <Link to="/profile" className="inline-flex h-10 items-center justify-center rounded-lg border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 hover:bg-slate-50">Review role requests</Link> : null}
+            <Button leftIcon={<UserPlus className="h-4 w-4" />} onClick={openCreate}>Create user</Button>
+          </>
         }
       />
 

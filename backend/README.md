@@ -195,7 +195,7 @@ Important migrations:
 
 ## Running Tests
 
-PostgreSQL is required, especially for row-locking and concurrency tests.
+Tests live in each app’s `tests/` package (for example, `accounts/tests/`). PostgreSQL is required, especially for row-locking and concurrency tests.
 
 ```bash
 # Django runner

@@ -1,4 +1,4 @@
-import { NavLink } from 'react-router-dom';
+import { Link, NavLink } from 'react-router-dom';
 import {
   Boxes,
   Building2,
@@ -131,7 +131,7 @@ export function Sidebar({ collapsed, mobileOpen, onCloseMobile, onToggleCollapse
         </nav>
 
         <div className="flex items-center border-t border-slate-100 p-3">
-          <div className={cn('flex min-w-0 flex-1 items-center gap-2.5 rounded-lg px-2 py-2', collapsed && 'lg:flex-none lg:justify-center lg:px-0')}>
+          <Link to="/profile" onClick={onCloseMobile} title="View profile" aria-label="View profile" className={cn('flex min-w-0 flex-1 items-center gap-2.5 rounded-lg px-2 py-2 hover:bg-slate-50', collapsed && 'lg:justify-center lg:px-0')}>
             <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-xs font-semibold text-emerald-700">
               {userInitials(user)}
             </div>
@@ -139,7 +139,7 @@ export function Sidebar({ collapsed, mobileOpen, onCloseMobile, onToggleCollapse
               <p className="truncate text-xs font-semibold text-slate-900">{userDisplayName(user)}</p>
               <p className="truncate text-[11px] text-slate-500">{user ? roleLabel(user.role) : ''}</p>
             </div>
-          </div>
+          </Link>
         </div>
       </aside>
     </>

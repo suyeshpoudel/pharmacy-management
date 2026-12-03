@@ -31,6 +31,9 @@ const InvoiceDetailPage = lazy(() =>
 const UsersPage = lazy(() =>
   import('../features/users/UsersPage').then((module) => ({ default: module.UsersPage }))
 );
+const ProfilePage = lazy(() =>
+  import('../features/profile/ProfilePage').then((module) => ({ default: module.ProfilePage }))
+);
 const SettingsPage = lazy(() =>
   import('../features/settings/SettingsPage').then((module) => ({ default: module.SettingsPage }))
 );
@@ -59,6 +62,7 @@ export function AppRoutes() {
             <Route path="invoices" element={<InvoicesPage />} />
             <Route path="invoices/:id" element={<InvoiceDetailPage />} />
             <Route path="settings" element={<SettingsPage />} />
+            <Route path="profile" element={<ProfilePage />} />
 
             <Route element={<RequireRole roles={['SUPER_ADMIN']} />}>
               <Route path="branches" element={<BranchesPage />} />

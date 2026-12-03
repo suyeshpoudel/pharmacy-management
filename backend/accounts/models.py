@@ -63,3 +63,22 @@ class User(AbstractUser):
 
     def __str__(self) -> str:
         return f'{self.username} ({self.role})'
+
+
+class RoleChangeRequest(models.Model):
+    class Status(models.TextChoices):
+        PENDING = 'PENDING', 'Pending'
+        APPROVED = 'APPROVED', 'Approved'
+        REJECTED = 'REJECTED', 'Rejected'
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='role_change_requests')
+    requested_role = models.CharField(max_length=20, choices=User.Role.choices)
+    reason = models.TextField(max_length=1000)
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.PENDING)
+    created_at = models.DateTimeField(auto_now_add=True)
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    reviewed_by = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL, related_name='reviewed_role_requests')
+
+    class Meta:
+        ordering = ['-created_at', '-id']
+        constraints = [models.UniqueConstraint(fields=['user'], condition=models.Q(status='PENDING'), name='one_pending_role_request_per_user')]

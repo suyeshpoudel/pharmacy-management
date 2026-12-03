@@ -14,8 +14,8 @@ from branches.models import Branch
 from inventory.models import Medicine, MedicineBatch, StockMovement
 from inventory.services import adjust_batch_stock
 
-from .models import IdempotencyRecord, SaleInvoice
-from .services import IdempotencyConflict, create_sale_invoice
+from sales.models import IdempotencyRecord, SaleInvoice
+from sales.services import IdempotencyConflict, create_sale_invoice
 
 User = get_user_model()
 

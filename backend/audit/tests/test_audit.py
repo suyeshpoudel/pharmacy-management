@@ -10,7 +10,7 @@ from rest_framework.test import APITestCase
 from branches.models import Branch
 from inventory.models import Medicine, MedicineBatch, StockMovement
 
-from .models import AuditLog
+from audit.models import AuditLog
 
 User = get_user_model()
 

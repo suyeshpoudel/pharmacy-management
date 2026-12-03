@@ -13,8 +13,8 @@ from rest_framework.test import APIClient, APITestCase
 from branches.models import Branch
 from inventory.models import Medicine, MedicineBatch, StockMovement
 
-from .models import SaleInvoice, SaleItem
-from .services import create_sale_invoice
+from sales.models import SaleInvoice, SaleItem
+from sales.services import create_sale_invoice
 
 User = get_user_model()
 
