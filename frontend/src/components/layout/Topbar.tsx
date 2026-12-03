@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import type { RefObject } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ChevronDown, Menu, Settings, LogOut } from 'lucide-react';
 import { useAuth } from '../../features/auth/useAuth';
@@ -13,7 +14,7 @@ const titles: Array<{ prefix: string; title: string; exact?: boolean }> = [
   { prefix: '/invoices', title: 'Invoices' },
   { prefix: '/users', title: 'Users' },
   { prefix: '/settings', title: 'Settings' },
-  { prefix: '/', title: 'Overview', exact: true },
+  { prefix: '/overview', title: 'Overview', exact: true },
 ];
 
 function resolveTitle(pathname: string): string {
@@ -26,13 +27,38 @@ function resolveTitle(pathname: string): string {
 
 interface TopbarProps {
   onOpenMobile: () => void;
+  mobileOpen: boolean;
+  mobileTriggerRef: RefObject<HTMLButtonElement | null>;
 }
 
-export function Topbar({ onOpenMobile }: TopbarProps) {
+export function Topbar({ onOpenMobile, mobileOpen, mobileTriggerRef }: TopbarProps) {
   const { user, logout } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
   const [menuOpen, setMenuOpen] = useState(false);
+  const accountTriggerRef = useRef<HTMLButtonElement>(null);
+  const accountMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const handleKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setMenuOpen(false);
+        accountTriggerRef.current?.focus();
+      }
+    };
+    const handleOutside = (event: PointerEvent | FocusEvent) => {
+      if (event.target instanceof Node && !accountMenuRef.current?.contains(event.target) && !accountTriggerRef.current?.contains(event.target)) setMenuOpen(false);
+    };
+    document.addEventListener('keydown', handleKey);
+    document.addEventListener('pointerdown', handleOutside);
+    document.addEventListener('focusin', handleOutside);
+    return () => {
+      document.removeEventListener('keydown', handleKey);
+      document.removeEventListener('pointerdown', handleOutside);
+      document.removeEventListener('focusin', handleOutside);
+    };
+  }, [menuOpen]);
 
   const handleLogout = async () => {
     setMenuOpen(false);
@@ -45,7 +71,10 @@ export function Topbar({ onOpenMobile }: TopbarProps) {
       <div className="flex min-w-0 items-center gap-3">
         <button
           type="button"
+          ref={mobileTriggerRef}
           onClick={onOpenMobile}
+          aria-expanded={mobileOpen}
+          aria-controls="primary-navigation"
           className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900 lg:hidden"
           aria-label="Open navigation"
         >
@@ -66,9 +95,10 @@ export function Topbar({ onOpenMobile }: TopbarProps) {
 
         <button
           type="button"
+          ref={accountTriggerRef}
           onClick={() => setMenuOpen((open) => !open)}
           className="flex items-center gap-2 rounded-lg border border-transparent px-1.5 py-1.5 transition-colors hover:border-slate-200 hover:bg-slate-50"
-          aria-haspopup="menu"
+          aria-label="Account options"
           aria-expanded={menuOpen}
         >
           <span className="flex h-8 w-8 items-center justify-center rounded-full bg-emerald-100 text-xs font-semibold text-emerald-700">
@@ -84,17 +114,10 @@ export function Topbar({ onOpenMobile }: TopbarProps) {
         </button>
 
         {menuOpen ? (
-          <>
-            <button
-              type="button"
-              className="fixed inset-0 z-10 cursor-default"
-              onClick={() => setMenuOpen(false)}
-              aria-label="Close account menu"
-              tabIndex={-1}
-            />
             <div
+              ref={accountMenuRef}
               className="absolute right-0 top-12 z-20 w-52 overflow-hidden rounded-xl border border-slate-200 bg-white py-1 shadow-lg"
-              role="menu"
+              aria-label="Account options"
             >
               <div className="border-b border-slate-100 px-3 py-2.5">
                 <p className="truncate text-xs font-semibold text-slate-900">{userDisplayName(user)}</p>
@@ -104,7 +127,6 @@ export function Topbar({ onOpenMobile }: TopbarProps) {
                 to="/settings"
                 onClick={() => setMenuOpen(false)}
                 className="flex items-center gap-2 px-3 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900"
-                role="menuitem"
               >
                 <Settings className="h-4 w-4 text-slate-400" />
                 Settings
@@ -113,13 +135,11 @@ export function Topbar({ onOpenMobile }: TopbarProps) {
                 type="button"
                 onClick={handleLogout}
                 className="flex w-full items-center gap-2 px-3 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50"
-                role="menuitem"
               >
                 <LogOut className="h-4 w-4" />
                 Log out
               </button>
             </div>
-          </>
         ) : null}
       </div>
     </header>

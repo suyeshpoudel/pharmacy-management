@@ -1,11 +1,10 @@
-import { NavLink, useNavigate } from 'react-router-dom';
+import { NavLink } from 'react-router-dom';
 import {
   Boxes,
   Building2,
   ChevronsLeft,
   ChevronsRight,
   LayoutDashboard,
-  LogOut,
   Pill,
   ReceiptText,
   Settings,
@@ -29,7 +28,7 @@ interface NavItem {
 }
 
 const navItems: NavItem[] = [
-  { label: 'Overview', to: '/', icon: LayoutDashboard, end: true, visible: () => true },
+  { label: 'Overview', to: '/overview', icon: LayoutDashboard, end: true, visible: () => true },
   { label: 'Branches', to: '/branches', icon: Building2, visible: isSuperAdmin },
   { label: 'Medicines', to: '/medicines', icon: Pill, visible: () => true },
   { label: 'Inventory', to: '/inventory', icon: Boxes, visible: () => true },
@@ -47,13 +46,7 @@ interface SidebarProps {
 }
 
 export function Sidebar({ collapsed, mobileOpen, onCloseMobile, onToggleCollapse }: SidebarProps) {
-  const { user, logout } = useAuth();
-  const navigate = useNavigate();
-
-  const handleLogout = async () => {
-    await logout();
-    navigate('/login', { replace: true });
-  };
+  const { user } = useAuth();
 
   const items = navItems.filter((item) => item.visible(user));
 
@@ -68,19 +61,29 @@ export function Sidebar({ collapsed, mobileOpen, onCloseMobile, onToggleCollapse
       ) : null}
 
       <aside
+        id="primary-navigation"
         className={cn(
-          'no-print fixed inset-y-0 left-0 z-40 flex w-64 flex-col border-r border-slate-200 bg-white transition-transform duration-200 lg:static lg:translate-x-0',
-          mobileOpen ? 'translate-x-0' : '-translate-x-full',
+          'no-print fixed inset-y-0 left-0 z-40 flex h-[100dvh] w-64 flex-col border-r border-slate-200 bg-white transition-transform duration-200 lg:translate-x-0',
+          mobileOpen ? 'visible translate-x-0' : 'invisible -translate-x-full lg:visible',
           collapsed ? 'lg:w-20' : 'lg:w-64'
         )}
       >
         <div
           className={cn(
-            'flex h-16 items-center border-b border-slate-100 px-4',
-            collapsed ? 'lg:justify-center lg:px-0' : 'justify-between'
+            'flex h-16 shrink-0 items-center justify-between border-b border-slate-100 px-4',
+            collapsed && 'lg:h-auto lg:flex-col lg:gap-1 lg:px-0 lg:py-2'
           )}
         >
           <Logo compact={collapsed} className={cn(collapsed && 'lg:justify-center')} />
+          <button
+            type="button"
+            onClick={onToggleCollapse}
+            className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 lg:flex"
+            aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          >
+            {collapsed ? <ChevronsRight className="h-4 w-4" /> : <ChevronsLeft className="h-4 w-4" />}
+          </button>
           <button
             type="button"
             onClick={onCloseMobile}
@@ -91,7 +94,7 @@ export function Sidebar({ collapsed, mobileOpen, onCloseMobile, onToggleCollapse
           </button>
         </div>
 
-        <nav className="flex-1 space-y-1 overflow-y-auto px-2 py-4">
+        <nav aria-label="Main navigation" className="flex-1 space-y-1 overflow-y-auto px-2 py-4">
           {items.map((item) => {
             const Icon = item.icon;
             return (
@@ -127,52 +130,17 @@ export function Sidebar({ collapsed, mobileOpen, onCloseMobile, onToggleCollapse
           })}
         </nav>
 
-        <div className="border-t border-slate-100 p-3">
-          <div
-            className={cn(
-              'flex items-center gap-2.5 rounded-lg px-2 py-2',
-              collapsed && 'lg:justify-center lg:px-0'
-            )}
-          >
+        <div className="flex items-center border-t border-slate-100 p-3">
+          <div className={cn('flex min-w-0 flex-1 items-center gap-2.5 rounded-lg px-2 py-2', collapsed && 'lg:flex-none lg:justify-center lg:px-0')}>
             <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-xs font-semibold text-emerald-700">
               {userInitials(user)}
             </div>
             <div className={cn('min-w-0 flex-1', collapsed && 'lg:hidden')}>
-                <p className="truncate text-xs font-semibold text-slate-900">{userDisplayName(user)}</p>
-                <p className="truncate text-[11px] text-slate-500">
-                  {user ? roleLabel(user.role) : ''}
-                </p>
+              <p className="truncate text-xs font-semibold text-slate-900">{userDisplayName(user)}</p>
+              <p className="truncate text-[11px] text-slate-500">{user ? roleLabel(user.role) : ''}</p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={handleLogout}
-            className={cn(
-              'mt-1 flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-slate-500 transition-colors hover:bg-rose-50 hover:text-rose-600',
-              collapsed && 'lg:justify-center lg:px-0'
-            )}
-            title={collapsed ? 'Log out' : undefined}
-          >
-            <LogOut className="h-[18px] w-[18px] shrink-0" />
-            <span className={cn(collapsed && 'lg:hidden')}>Log out</span>
-          </button>
         </div>
-
-        <button
-          type="button"
-          onClick={onToggleCollapse}
-          className="hidden items-center justify-center gap-2 border-t border-slate-100 py-2.5 text-xs font-medium text-slate-400 transition-colors hover:bg-slate-50 hover:text-slate-700 lg:flex"
-          aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-        >
-          {collapsed ? (
-            <ChevronsRight className="h-4 w-4" />
-          ) : (
-            <>
-              <ChevronsLeft className="h-4 w-4" />
-              <span>Collapse</span>
-            </>
-          )}
-        </button>
       </aside>
     </>
   );

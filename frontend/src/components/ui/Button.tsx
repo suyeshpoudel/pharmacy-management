@@ -39,6 +39,7 @@ export function Button({
   className,
   children,
   disabled,
+  type = 'button',
   ...props
 }: ButtonProps) {
   return (
@@ -49,6 +50,8 @@ export function Button({
         sizes[size],
         className
       )}
+      type={type}
+      aria-busy={loading || undefined}
       disabled={disabled || loading}
       {...props}
     >

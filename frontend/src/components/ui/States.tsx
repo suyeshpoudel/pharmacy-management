@@ -9,7 +9,7 @@ export function Spinner({ className }: { className?: string }) {
 
 export function PageLoader() {
   return (
-    <div className="flex min-h-[40vh] items-center justify-center">
+    <div role="status" aria-label="Loading" className="flex min-h-[40vh] items-center justify-center">
       <Spinner className="h-7 w-7" />
     </div>
   );

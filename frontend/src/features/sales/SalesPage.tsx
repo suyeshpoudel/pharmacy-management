@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -16,6 +16,7 @@ import { fetchAllPages } from '../../api/utils';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { Card, CardContent, CardHeader } from '../../components/ui/Card';
+import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { FormField } from '../../components/ui/FormField';
 import { Input, Select } from '../../components/ui/Input';
 import { PageHeader } from '../../components/ui/PageHeader';
@@ -54,6 +55,8 @@ export function SalesPage() {
     return user.branches.length > 0 ? String(user.branches[0].id) : '';
   });
   const [search, setSearch] = useState('');
+  const [pendingBranchId, setPendingBranchId] = useState<string | null>(null);
+  const saleAttempt = useRef<{ payload: string; key: string } | null>(null);
   const [cart, setCart] = useState<CartLine[]>([]);
   const [discount, setDiscount] = useState('0');
   const [customerName, setCustomerName] = useState('');
@@ -105,21 +108,28 @@ export function SalesPage() {
 
   const subtotal = cart.reduce((sum, line) => sum + line.unitPrice * line.quantity, 0);
   const discountAmount = Math.max(Number(discount) || 0, 0);
-  const discountInvalid = discountAmount > subtotal;
+  const discountInvalid = discount.trim() !== '' && (!Number.isFinite(Number(discount)) || Number(discount) < 0 || !/^\d+(\.\d{1,2})?$/.test(discount));
+  const discountExceedsSubtotal = discountAmount > subtotal;
   const total = subtotal - discountAmount;
 
   const saleMutation = useMutation({
-    mutationFn: () =>
-      salesApi.create({
+    mutationFn: () => {
+      const payload = {
         branch: Number(branchId),
         customer_name: customerName.trim(),
         customer_phone: customerPhone.trim(),
         discount_amount: discountAmount.toFixed(2),
-        idempotency_key: crypto.randomUUID(),
         items: cart.map((line) => ({ medicine: line.medicineId, quantity: line.quantity })),
-      }),
+      };
+      const fingerprint = JSON.stringify(payload);
+      if (saleAttempt.current?.payload !== fingerprint) {
+        saleAttempt.current = { payload: fingerprint, key: crypto.randomUUID() };
+      }
+      return salesApi.create({ ...payload, idempotency_key: saleAttempt.current.key });
+    },
     onSuccess: (invoice) => {
       toast.success(`Sale completed — ${invoice.invoice_number}`);
+      saleAttempt.current = null;
       setSuccessInvoice(invoice);
       setCart([]);
       setDiscount('0');
@@ -179,6 +189,7 @@ export function SalesPage() {
 
   const handleBranchChange = (value: string) => {
     setBranchId(value);
+    setPendingBranchId(null);
     setCart([]);
     setSuccessInvoice(null);
     setDiscount('0');
@@ -193,6 +204,7 @@ export function SalesPage() {
     Boolean(branchId) &&
     cart.length > 0 &&
     !discountInvalid &&
+    !discountExceedsSubtotal &&
     !saleMutation.isPending;
 
   if (successInvoice) {
@@ -325,7 +337,7 @@ export function SalesPage() {
           <label htmlFor="sale-branch" className="mb-1 block text-xs font-medium text-slate-700">
             Selling branch
           </label>
-          <Select id="sale-branch" value={branchId} onChange={(event) => handleBranchChange(event.target.value)}>
+          <Select id="sale-branch" value={branchId} disabled={saleMutation.isPending} onChange={(event) => { const value = event.target.value; if (cart.length > 0) setPendingBranchId(value); else handleBranchChange(value); }}>
             <option value="">Select a branch</option>
             {(branchesQuery.data ?? []).map((branch) => (
               <option key={branch.id} value={branch.id}>
@@ -336,8 +348,7 @@ export function SalesPage() {
         </div>
         <div className="flex items-end">
           <div className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-500">
-            Stock availability and prices are loaded per branch. The backend validates and deducts stock
-            at checkout.
+            Stock and prices depend on the selling branch. Changing branches clears the current cart.
           </div>
         </div>
       </div>
@@ -358,6 +369,7 @@ export function SalesPage() {
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
                 <Input
                   className="pl-9"
+                  aria-label="Search medicines"
                   placeholder="Search medicines by name, SKU, or category"
                   value={search}
                   onChange={(event) => setSearch(event.target.value)}
@@ -410,7 +422,7 @@ export function SalesPage() {
                         <Button
                           size="sm"
                           variant={atLimit ? 'outline' : 'primary'}
-                          disabled={available === 0 || atLimit}
+                          disabled={available === 0 || atLimit || saleMutation.isPending}
                           onClick={() => addToCart(medicine)}
                           leftIcon={<Plus className="h-3.5 w-3.5" />}
                         >
@@ -422,6 +434,9 @@ export function SalesPage() {
                 })}
               </ul>
             )}
+            {results.length === 60 && !batchesQuery.isLoading && !batchesQuery.isError ? (
+              <p className="border-t border-slate-100 px-5 py-3 text-xs text-slate-500">Showing up to 60 medicines. Search to narrow the list.</p>
+            ) : null}
           </Card>
 
           <Card className="h-fit lg:sticky lg:top-20">
@@ -449,6 +464,7 @@ export function SalesPage() {
                         <button
                           type="button"
                           onClick={() => removeLine(line.medicineId)}
+                          disabled={saleMutation.isPending}
                           className="rounded p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
                           aria-label={`Remove ${line.name}`}
                         >
@@ -461,8 +477,8 @@ export function SalesPage() {
                             type="button"
                             onClick={() => updateQuantity(line.medicineId, -1)}
                             className="flex h-7 w-7 items-center justify-center rounded-md border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-40"
-                            disabled={line.quantity <= 1}
-                            aria-label="Decrease quantity"
+                            disabled={line.quantity <= 1 || saleMutation.isPending}
+                            aria-label={`Decrease quantity of ${line.name}`}
                           >
                             <Minus className="h-3.5 w-3.5" />
                           </button>
@@ -473,8 +489,8 @@ export function SalesPage() {
                             type="button"
                             onClick={() => updateQuantity(line.medicineId, 1)}
                             className="flex h-7 w-7 items-center justify-center rounded-md border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-40"
-                            disabled={line.quantity >= line.available}
-                            aria-label="Increase quantity"
+                            disabled={line.quantity >= line.available || saleMutation.isPending}
+                            aria-label={`Increase quantity of ${line.name}`}
                           >
                             <Plus className="h-3.5 w-3.5" />
                           </button>
@@ -492,6 +508,7 @@ export function SalesPage() {
                 <FormField label="Customer name" htmlFor="sale-customer">
                   <Input
                     id="sale-customer"
+                    disabled={saleMutation.isPending}
                     placeholder="Optional"
                     value={customerName}
                     onChange={(event) => setCustomerName(event.target.value)}
@@ -500,6 +517,7 @@ export function SalesPage() {
                 <FormField label="Customer phone" htmlFor="sale-phone">
                   <Input
                     id="sale-phone"
+                    disabled={saleMutation.isPending}
                     placeholder="Optional"
                     value={customerPhone}
                     onChange={(event) => setCustomerPhone(event.target.value)}
@@ -510,10 +528,11 @@ export function SalesPage() {
               <FormField
                 label="Discount"
                 htmlFor="sale-discount"
-                error={discountInvalid ? 'Discount cannot exceed the subtotal.' : undefined}
+                error={discountInvalid ? 'Enter a non-negative amount with up to two decimal places.' : discountExceedsSubtotal ? 'Discount cannot exceed the subtotal.' : undefined}
               >
                 <Input
                   id="sale-discount"
+                  disabled={saleMutation.isPending}
                   type="number"
                   min={0}
                   step="0.01"
@@ -532,7 +551,7 @@ export function SalesPage() {
                   <span>-{formatCurrency(discountAmount)}</span>
                 </div>
                 <div className="flex justify-between text-base font-semibold text-slate-900">
-                  <span>Total</span>
+                  <span>Estimated total</span>
                   <span>{formatCurrency(Math.max(total, 0))}</span>
                 </div>
               </div>
@@ -547,12 +566,20 @@ export function SalesPage() {
                 Confirm sale
               </Button>
               <p className="text-center text-[10px] text-slate-400">
-                Stock and totals are validated by the backend at checkout.
+                Final prices may vary by batch. Stock and totals are confirmed at checkout.
               </p>
             </CardContent>
           </Card>
         </div>
       )}
+      <ConfirmDialog
+        open={pendingBranchId !== null}
+        title="Change selling branch?"
+        message="Changing the branch will clear the current cart and discount."
+        confirmLabel="Change branch"
+        onCancel={() => setPendingBranchId(null)}
+        onConfirm={() => { if (pendingBranchId !== null) handleBranchChange(pendingBranchId); }}
+      />
     </div>
   );
 }

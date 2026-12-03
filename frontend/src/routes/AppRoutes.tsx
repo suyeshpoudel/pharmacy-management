@@ -3,6 +3,7 @@ import { Route, Routes } from 'react-router-dom';
 import { AppLayout } from '../components/layout/AppLayout';
 import { PageLoader } from '../components/ui/States';
 import { LoginPage } from '../features/auth/LoginPage';
+import { LandingPage } from '../features/landing/LandingPage';
 import { RequireAuth, RequireRole } from '../features/auth/ProtectedRoute';
 import { NotFoundPage } from '../features/NotFoundPage';
 
@@ -46,11 +47,12 @@ export function AppRoutes() {
   return (
     <Suspense fallback={<RouteFallback />}>
       <Routes>
+        <Route path="/" element={<LandingPage />} />
         <Route path="/login" element={<LoginPage />} />
 
         <Route element={<RequireAuth />}>
           <Route element={<AppLayout />}>
-            <Route index element={<OverviewPage />} />
+            <Route path="overview" element={<OverviewPage />} />
             <Route path="medicines" element={<MedicinesPage />} />
             <Route path="inventory" element={<InventoryPage />} />
             <Route path="sales" element={<SalesPage />} />

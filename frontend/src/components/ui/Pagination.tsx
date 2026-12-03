@@ -13,7 +13,7 @@ export function Pagination({ page, totalPages, totalItems, onPageChange }: Pagin
   const safeTotalPages = Math.max(totalPages, 1);
 
   return (
-    <div className="flex flex-col gap-2 border-t border-slate-100 px-5 py-3 sm:flex-row sm:items-center sm:justify-between">
+    <nav aria-label="Pagination" className="flex flex-col gap-2 border-t border-slate-100 px-5 py-3 sm:flex-row sm:items-center sm:justify-between">
       <p className="text-xs text-slate-500">
         Page {page} of {safeTotalPages} · {totalItems} total
       </p>
@@ -37,6 +37,6 @@ export function Pagination({ page, totalPages, totalItems, onPageChange }: Pagin
           <ChevronRight className="h-4 w-4" />
         </Button>
       </div>
-    </div>
+    </nav>
   );
 }
