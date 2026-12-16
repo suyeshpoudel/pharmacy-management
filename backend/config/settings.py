@@ -12,6 +12,8 @@ SECRET_KEY = os.getenv(
     'django-insecure-pharmacy-dev-key-change-in-production',
 )
 DEBUG = os.getenv('DEBUG', 'True').lower() in ('true', '1', 'yes')
+if not DEBUG and SECRET_KEY in ('django-insecure-pharmacy-dev-key-change-in-production', 'change-me-in-production-use-a-long-random-string', ''):
+    raise ValueError('Set a unique SECRET_KEY when DEBUG is disabled.')
 ALLOWED_HOSTS = [
     h.strip()
     for h in os.getenv('ALLOWED_HOSTS', 'localhost,127.0.0.1').split(',')
@@ -79,6 +81,8 @@ DATABASES = {
         'PORT': os.getenv('DB_PORT', '5432'),
     }
 }
+if os.getenv('DB_SSLMODE'):
+    DATABASES['default']['OPTIONS'] = {'sslmode': os.environ['DB_SSLMODE']}
 
 AUTH_USER_MODEL = 'accounts.User'
 
@@ -102,8 +106,16 @@ TIME_ZONE = 'UTC'
 USE_I18N = True
 USE_TZ = True
 
-STATIC_URL = 'static/'
+STATIC_URL = '/static/'
+STATIC_ROOT = BASE_DIR / 'staticfiles'
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
+
+CSRF_TRUSTED_ORIGINS = [origin.strip() for origin in os.getenv('CSRF_TRUSTED_ORIGINS', '').split(',') if origin.strip()]
+SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https') if os.getenv('TRUST_PROXY_HTTPS', '').lower() in ('true', '1', 'yes') else None
+SESSION_COOKIE_SECURE = not DEBUG
+CSRF_COOKIE_SECURE = not DEBUG
+SECURE_SSL_REDIRECT = not DEBUG
+SECURE_HSTS_SECONDS = int(os.getenv('SECURE_HSTS_SECONDS', '0'))
 
 # ---------------------------------------------------------------------------
 # Cache / rate limiting
@@ -173,6 +185,12 @@ EMAIL_BACKEND = os.getenv(
     'django.core.mail.backends.console.EmailBackend',
 )
 DEFAULT_FROM_EMAIL = os.getenv('DEFAULT_FROM_EMAIL', 'noreply@pharmacy.local')
+EMAIL_HOST = os.getenv('EMAIL_HOST', 'localhost')
+EMAIL_PORT = int(os.getenv('EMAIL_PORT', '25'))
+EMAIL_HOST_USER = os.getenv('EMAIL_HOST_USER', '')
+EMAIL_HOST_PASSWORD = os.getenv('EMAIL_HOST_PASSWORD', '')
+EMAIL_USE_TLS = os.getenv('EMAIL_USE_TLS', '').lower() in ('true', '1', 'yes')
+EMAIL_USE_SSL = os.getenv('EMAIL_USE_SSL', '').lower() in ('true', '1', 'yes')
 PASSWORD_RESET_TIMEOUT = int(os.getenv('PASSWORD_RESET_TIMEOUT_SECONDS', '259200'))
 
 SIMPLE_JWT = {

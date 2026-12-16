@@ -157,6 +157,28 @@ python manage.py seed_demo_data --force
 
 ## Environment Variables
 
+### Vercel deployment
+
+Import the repository with `backend` as the Vercel project root. Vercel detects
+`manage.py` and the configured WSGI application and runs `collectstatic` during
+the build. Set environment variables in Vercel for each environment; do not
+commit `.env` or secrets. The existing `.env.example` is a local template.
+
+For production, set `DEBUG=False`, a unique `SECRET_KEY`, `ALLOWED_HOSTS`,
+`CORS_ALLOWED_ORIGINS`, database credentials, and `REDIS_URL`. Configure
+`DB_SSLMODE` according to the database provider (prefer `verify-full` with a
+trusted CA), and `CSRF_TRUSTED_ORIGINS` for admin origins. Set
+`TRUST_PROXY_HTTPS=True` only when requests reach Django through a trusted proxy
+that sanitizes `X-Forwarded-Proto`; HTTPS redirects are enabled when debug is off.
+Set `SECURE_HSTS_SECONDS` after confirming HTTPS works for the domain.
+
+Configure `EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend` and the
+`EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`,
+`EMAIL_USE_TLS` or `EMAIL_USE_SSL`, and `DEFAULT_FROM_EMAIL` settings for a real
+mail provider. Run migrations separately from deployment using a controlled
+environment with database access. Test the deployed API, static assets, email,
+and concurrent billing before use; Vercel does not provision PostgreSQL or Redis.
+
 | Variable | Description | Default |
 | --- | --- | --- |
 | `DEBUG` | Django debug mode | `True` |
