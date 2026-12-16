@@ -165,9 +165,12 @@ the build. Set environment variables in Vercel for each environment; do not
 commit `.env` or secrets. The existing `.env.example` is a local template.
 
 For production, set `DEBUG=False`, a unique `SECRET_KEY`, `ALLOWED_HOSTS`,
-`CORS_ALLOWED_ORIGINS`, database credentials, and `REDIS_URL`. Configure
-`DB_SSLMODE` according to the database provider (prefer `verify-full` with a
-trusted CA), and `CSRF_TRUSTED_ORIGINS` for admin origins. Set
+`CORS_ALLOWED_ORIGINS`, the database connection, and `REDIS_URL`. Neon's Vercel
+integration injects `DATABASE_URL` (pooled); the settings also accept
+`POSTGRES_URL`, `DATABASE_URL_UNPOOLED`, and `POSTGRES_URL_NON_POOLING`, and fall
+back to the `DB_*` variables. Use the unpooled URL when running migrations.
+Configure `DB_SSLMODE` when the URL does not already set it (prefer `verify-full`
+with a trusted CA), and `CSRF_TRUSTED_ORIGINS` for admin origins. Set
 `TRUST_PROXY_HTTPS=True` only when requests reach Django through a trusted proxy
 that sanitizes `X-Forwarded-Proto`; HTTPS redirects are enabled when debug is off.
 Set `SECURE_HSTS_SECONDS` after confirming HTTPS works for the domain.
@@ -184,7 +187,8 @@ and concurrent billing before use; Vercel does not provision PostgreSQL or Redis
 | `DEBUG` | Django debug mode | `True` |
 | `SECRET_KEY` | Django cryptographic secret | development key |
 | `ALLOWED_HOSTS` | Comma-separated allowed hosts | `localhost,127.0.0.1` |
-| `DB_NAME` / `DB_USER` / `DB_PASSWORD` / `DB_HOST` / `DB_PORT` | PostgreSQL connection | `pharmacy_db` / local user / empty / `localhost` / `5432` |
+| `DATABASE_URL` | PostgreSQL connection URL (also accepts `POSTGRES_URL`, `DATABASE_URL_UNPOOLED`, `POSTGRES_URL_NON_POOLING`); takes precedence over `DB_*` | empty |
+| `DB_NAME` / `DB_USER` / `DB_PASSWORD` / `DB_HOST` / `DB_PORT` | PostgreSQL connection used when no URL is set | `pharmacy_db` / local user / empty / `localhost` / `5432` |
 | `ACCESS_TOKEN_LIFETIME_MINUTES` | JWT access lifetime | `60` |
 | `REFRESH_TOKEN_LIFETIME_DAYS` | JWT refresh lifetime | `7` |
 | `CORS_ALLOWED_ORIGINS` | Allowed frontend origins | local Vite origins |

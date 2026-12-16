@@ -1,6 +1,7 @@
 import os
 from datetime import timedelta
 from pathlib import Path
+import dj_database_url
 
 from dotenv import load_dotenv
 
@@ -71,18 +72,39 @@ TEMPLATES = [
 
 WSGI_APPLICATION = 'config.wsgi.application'
 
-DATABASES = {
-    'default': {
-        'ENGINE': 'django.db.backends.postgresql',
-        'NAME': os.getenv('DB_NAME', 'pharmacy_db'),
-        'USER': os.getenv('DB_USER', 'suyeshpoudel'),
-        'PASSWORD': os.getenv('DB_PASSWORD', ''),
-        'HOST': os.getenv('DB_HOST', 'localhost'),
-        'PORT': os.getenv('DB_PORT', '5432'),
+DATABASE_URL = (
+    os.getenv('DATABASE_URL')
+    or os.getenv('POSTGRES_URL')
+    or os.getenv('DATABASE_URL_UNPOOLED')
+    or os.getenv('POSTGRES_URL_NON_POOLING')
+)
+
+if DATABASE_URL:
+    DATABASES = {
+        'default': dj_database_url.parse(
+            DATABASE_URL,
+            conn_max_age=int(os.getenv('DB_CONN_MAX_AGE', '300')),
+            conn_health_checks=True,
+            disable_server_side_cursors=True,
+        )
     }
-}
+    host = DATABASES['default'].get('HOST', '')
+    if host not in ('localhost', '127.0.0.1', ''):
+        DATABASES['default'].setdefault('OPTIONS', {}).setdefault('sslmode', 'require')
+else:
+    DATABASES = {
+        'default': {
+            'ENGINE': 'django.db.backends.postgresql',
+            'NAME': os.getenv('DB_NAME', 'pharmacy_db'),
+            'USER': os.getenv('DB_USER', 'suyeshpoudel'),
+            'PASSWORD': os.getenv('DB_PASSWORD', ''),
+            'HOST': os.getenv('DB_HOST', 'localhost'),
+            'PORT': os.getenv('DB_PORT', '5432'),
+        }
+    }
+
 if os.getenv('DB_SSLMODE'):
-    DATABASES['default']['OPTIONS'] = {'sslmode': os.environ['DB_SSLMODE']}
+    DATABASES['default'].setdefault('OPTIONS', {})['sslmode'] = os.environ['DB_SSLMODE']
 
 AUTH_USER_MODEL = 'accounts.User'
 
