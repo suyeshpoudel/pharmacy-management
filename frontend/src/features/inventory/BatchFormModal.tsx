@@ -145,7 +145,7 @@ export function BatchFormModal({ open, batch, defaultBranchId, onClose }: BatchF
         </FormField>
 
         <FormField
-          label="Batch price"
+          label="Batch price (NPR)"
           htmlFor="batch-price"
           error={errors.price?.message}
           hint="Optional. Defaults to the medicine's unit price."

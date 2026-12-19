@@ -111,7 +111,7 @@ export function MedicineFormModal({ open, medicine, onClose }: MedicineFormModal
           <Input id="medicine-category" placeholder="e.g. Antibiotic" {...register('category')} />
         </FormField>
 
-        <FormField label="Unit price" htmlFor="medicine-price" error={errors.price?.message} required>
+        <FormField label="Unit price (NPR)" htmlFor="medicine-price" error={errors.price?.message} required>
           <Input id="medicine-price" inputMode="decimal" placeholder="0.00" {...register('price')} />
         </FormField>
 

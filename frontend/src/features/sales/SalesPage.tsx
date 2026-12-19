@@ -588,7 +588,7 @@ export function SalesPage() {
               </div>
 
               <FormField
-                label="Discount"
+                label="Discount (NPR)"
                 htmlFor="sale-discount"
                 error={discountInvalid ? 'Enter a non-negative amount with up to two decimal places.' : undefined}
                 hint={discountExceedsSubtotal ? 'Discount exceeds the estimate. The final subtotal will be checked at checkout.' : undefined}

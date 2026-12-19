@@ -1,12 +1,14 @@
 import axios from 'axios';
 
+const rupeeFormatter = new Intl.NumberFormat('ne-NP-u-nu-latn', {
+  style: 'currency',
+  currency: 'NPR',
+  currencyDisplay: 'code',
+});
+
 export function formatCurrency(value: string | number): string {
   const num = typeof value === 'string' ? parseFloat(value) : value;
-  if (Number.isNaN(num)) return '$0.00';
-  return new Intl.NumberFormat('en-US', {
-    style: 'currency',
-    currency: 'USD',
-  }).format(num);
+  return rupeeFormatter.format(Number.isNaN(num) ? 0 : num);
 }
 
 export function formatDate(value: string | null | undefined): string {
