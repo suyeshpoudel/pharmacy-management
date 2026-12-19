@@ -31,7 +31,9 @@ export function LoginPage() {
     formState: { errors, isSubmitting },
   } = useForm<LoginFormValues>({
     resolver: zodResolver(loginSchema),
-    defaultValues: { username: '', password: '' },
+    defaultValues: location.hash === '#demo'
+      ? { username: 'portfolio_demo_26', password: 'Showcase-cbe8f7395b61!' }
+      : { username: '', password: '' },
   });
 
   if (status === 'loading') {
